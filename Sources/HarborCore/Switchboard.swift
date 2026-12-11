@@ -199,7 +199,8 @@ public struct VolumeRecord: Identifiable, Hashable, Sendable {
     public static func parseTable(_ text: String) -> [VolumeRecord] {
         guard let table = TextTable.parse(text) else { return [] }
         let nameIdx = table.columns.firstIndex(where: { $0.contains("NAME") }) ?? 0
-        let drvIdx = table.columns.firstIndex(where: { $0.contains("DRIVER") || $0.contains("TYPE") })
+        let drvIdx = table.columns.firstIndex(where: { $0.contains("DRIVER") })
+            ?? table.columns.firstIndex(where: { $0.contains("TYPE") })
         return table.rows.compactMap { row -> VolumeRecord? in
             guard row.indices.contains(nameIdx), !row[nameIdx].isEmpty else { return nil }
             let driver = drvIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? "local"
@@ -414,8 +415,10 @@ public enum ClusterNodeSpecs {
         let memIdx = table.columns.firstIndex(of: "MEMORY")
         var specs: [String: String] = [:]
         for row in table.rows where row.indices.contains(nodeIdx) && !row[nodeIdx].isEmpty {
-            let cpus = cpuIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
-            let memory = memIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
+            let rawCpus = cpuIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
+            let rawMemory = memIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
+            let cpus = (rawCpus == "-" || rawCpus == "—") ? "" : rawCpus
+            let memory = (rawMemory == "-" || rawMemory == "—") ? "" : rawMemory
             let parts = [cpus.isEmpty ? "" : "\(cpus) CPU", memory].filter { !$0.isEmpty }
             if !parts.isEmpty { specs[row[nodeIdx]] = parts.joined(separator: " · ") }
         }
@@ -1106,19 +1109,22 @@ public enum SwitchboardCommandParser {
         }
 
         if first == "exec" || first == "run" {
-            // Options taking a separate value argument on `container run` / `container exec`.
+            // Options taking a separate value argument on `container run` / `container exec` (1.7.1 `--help`).
+            // Note: `--ssh` and `--virtualization` are boolean flags on `container run` and take no value.
             let valueOptions: Set<String> = [
                 "-e", "--env", "--env-file", "--gid", "-u", "--user", "--uid", "-w", "--workdir", "--cwd", "--ulimit",
                 "-c", "--cpus", "-m", "--memory", "-a", "--arch", "--cap-add", "--cap-drop", "--cidfile",
                 "--dns", "--dns-domain", "--dns-option", "--dns-search", "--entrypoint", "--init-image",
-                "-k", "--kernel", "--kernel-arg", "-l", "--label", "--mount", "--name", "--network", "--os",
-                "--platform", "-p", "--publish", "--publish-socket", "--scheme", "--ssh", "--tmpfs",
-                "-v", "--volume", "--virtualization"
+                "-k", "--kernel", "--kernel-arg", "-l", "--label", "--masked-path", "--max-concurrent-downloads",
+                "--mount", "--name", "--network", "--os", "--platform", "-p", "--publish", "--publish-socket",
+                "--read-only-path", "--runtime", "--scheme", "--shm-size", "--tmpfs", "-v", "--volume"
             ]
+            // Walk the full post-verb arguments so `--` terminates flag scanning without hiding `exec` positionals.
+            let allRest = Array(args.dropFirst())
             var i = 0
             var positionalStart: Int?
-            while i < rest.count {
-                let tok = rest[i]
+            while i < allRest.count {
+                let tok = allRest[i]
                 if tok == "--" { positionalStart = i + 1; break }
                 if tok == "--interactive" || tok == "--tty" { return true }
                 if tok.hasPrefix("-"), !tok.hasPrefix("--"), tok.count >= 2 {
@@ -1134,9 +1140,10 @@ public enum SwitchboardCommandParser {
                 positionalStart = i
                 break
             }
-            if first == "exec", let start = positionalStart {
+            if first == "exec", let start = positionalStart, start < allRest.count {
                 // `container exec <id>` with no process args or an interactive shell goes to Terminal.
-                let processArgs = Array(rest.dropFirst(start + 1))
+                var processArgs = Array(allRest.dropFirst(start + 1))
+                if processArgs.first == "--" { processArgs.removeFirst() }
                 if processArgs.isEmpty { return true }
                 let exe = URL(fileURLWithPath: processArgs[0]).lastPathComponent.lowercased()
                 let shells: Set<String> = ["sh", "bash", "zsh", "ash", "dash", "fish", "ksh"]
@@ -1295,9 +1302,11 @@ public enum SwitchboardCommandParser {
                     break
                 }
                 if simpleNatural {
-                    let base = rawImg.split(separator: ":").first.flatMap { $0.split(separator: "/").last }.map(String.init) ?? "app"
+                    let repo = ImageReference.split(rawImg).repository
+                    let base = repo.split(separator: "/").last.map(String.init) ?? "app"
                     let cleanBase = base.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-                    let name = explicitName ?? (portSpec.map { "\(cleanBase)-\($0.hostPort)" } ?? "\(cleanBase)-1")
+                    let safeBase = cleanBase.isEmpty ? "app" : cleanBase
+                    let name = explicitName ?? (portSpec.map { "\(safeBase)-\($0.hostPort)" } ?? "\(safeBase)-1")
 
                     // Single host port (`run nginx on 8080`): open the Run form prefilled so the user picks the container port.
                     if case .hostOnly(let host)? = portSpec {
@@ -1387,10 +1396,10 @@ public enum SwitchboardCommandParser {
                           buttonLabel: "Pull ↵", action: .pullImage(reference: ref))
         }
 
-        // `build [-t] <tag> [ctx]`
+        // `build [-t] <tag> [ctx]` (raw `container build` with extra flags passes through verbatim as rawCLI)
         if verb == "build", !rest.isEmpty {
             let cleaned = rest.filter { $0 != "-t" && $0 != "--tag" }
-            if let firstArg = cleaned.first {
+            if !cleaned.contains(where: { $0.hasPrefix("-") }), let firstArg = cleaned.first {
                 let tag = firstArg == "." ? "local/app:dev" : firstArg
                 let ctx = cleaned.count > 1 ? cleaned[1] : "."
                 return Parsed(title: "Build image \(tag) via BuildKit",
@@ -1448,14 +1457,22 @@ public enum SwitchboardCommandParser {
             }
         }
 
-        // `df` / `system df` / bare `prune` / `clean`
-        if verb == "df" || (verb == "system" && rest.first?.lowercased() == "df") || isBarePruneUtility || verb == "clean" {
+        // `df` / `system df` / bare `prune` / bare `clean` (`container clean <id>` stays rawCLI)
+        let isBareCleanUtility = !startsWithContainer && verb == "clean" && rest.isEmpty
+        if verb == "df" || (verb == "system" && rest.first?.lowercased() == "df") || isBarePruneUtility || isBareCleanUtility {
             return Parsed(title: "Inspect disk usage & safe cleanup", cliPreview: "container system df",
                           buttonLabel: "Open ↵", action: .openDisk)
         }
 
-        // `kubeconfig [cluster]` or `cluster write-config [--name] <cluster>`
-        if verb == "kubeconfig" || (verb == "cluster" && rest.first?.lowercased() == "write-config") {
+        // `kubeconfig [cluster]` or `cluster write-config [--name <cluster>]` (extra flags like `--kubeconfig` pass through as rawCLI)
+        let isSimpleWriteConfig: Bool = {
+            if verb == "kubeconfig" { return !rest.contains(where: { $0.hasPrefix("-") }) }
+            guard verb == "cluster", rest.first?.lowercased() == "write-config" else { return false }
+            let afterSub = Array(rest.dropFirst())
+            let unknownFlags = afterSub.filter { $0.hasPrefix("-") && $0 != "--name" }
+            return unknownFlags.isEmpty
+        }()
+        if isSimpleWriteConfig {
             let explicit = rest.last(where: { $0.lowercased() != "write-config" && !$0.hasPrefix("-") })
             guard let clusterName = explicit ?? context.clusters.first?.name else {
                 return Parsed(

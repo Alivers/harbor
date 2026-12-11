@@ -345,6 +345,14 @@ public struct ClusterRecord: Identifiable, Equatable, Sendable {
     }
     /// Whether `name` is one of this cluster's node containers.
     public func owns(node name: String) -> Bool { nodes.contains { $0.name == name } }
+    /// Compact label for a node inside its cluster's card: workers drop the repeated `<cluster>-` prefix (`worker-1`),
+    /// while the control plane keeps the cluster name.
+    public static func shortNodeName(_ nodeName: String, in clusterName: String) -> String {
+        let prefix = clusterName + "-"
+        return nodeName.count > prefix.count && nodeName.hasPrefix(prefix)
+            ? String(nodeName.dropFirst(prefix.count))
+            : nodeName
+    }
 }
 
 extension NativeParser {

@@ -890,6 +890,60 @@ final class HarborCoreTests {
         XCTAssertTrue(noClu.isWarning)
         XCTAssertEqual(noClu.action, .noClusters)
     }
+    func testSwitchboardReviewEdgeCases() throws {
+        let web = ContainerRow(id: "web", name: "web", image: "nginx", state: "running", status: "", ports: "")
+        let cluster = ClusterRecord(
+            name: "cluster-dev", kubernetesVersion: "v1.35.5", state: .degraded,
+            nodes: [
+                .init(name: "cluster-dev", roles: ["control-plane"], state: "running"),
+                .init(name: "cluster-dev-worker-1", roles: ["worker"], state: "running"),
+                .init(name: "cluster-dev-worker-2", roles: ["worker"], state: "stopped")
+            ]
+        )
+        let ctx = SwitchboardCommandParser.Context(containers: [web], clusters: [cluster])
+
+        // Boolean flags `--ssh` and `--virtualization` on `container run` must not swallow `-it`.
+        XCTAssertTrue(SwitchboardCommandParser.requiresTerminalCLI(["run", "--ssh", "-it", "alpine", "/bin/sh"]))
+        XCTAssertTrue(SwitchboardCommandParser.requiresTerminalCLI(["run", "--virtualization", "-it", "alpine", "/bin/sh"]))
+        XCTAssertFalse(SwitchboardCommandParser.requiresTerminalCLI(["run", "--shm-size", "64m", "alpine"]))
+
+        // `--` terminates option parsing without breaking `exec` positional scanning.
+        XCTAssertFalse(SwitchboardCommandParser.requiresTerminalCLI(["exec", "web", "--", "ls", "-la"]))
+        XCTAssertTrue(SwitchboardCommandParser.requiresTerminalCLI(["exec", "--", "web", "/bin/sh"]))
+        XCTAssertTrue(SwitchboardCommandParser.requiresTerminalCLI(["exec", "web", "--", "/bin/sh"]))
+
+        // `container clean <id>` is a real 1.7.1 command and must not be hijacked to `.openDisk`; bare `clean` opens Disk.
+        let rawClean = try XCTUnwrap(SwitchboardCommandParser.parse("container clean web", context: ctx))
+        XCTAssertEqual(rawClean.action, .rawCLI(arguments: ["clean", "web"]))
+        let bareClean = try XCTUnwrap(SwitchboardCommandParser.parse("clean", context: ctx))
+        XCTAssertEqual(bareClean.action, .openDisk)
+
+        // Raw `container build` and `container cluster write-config` with extra flags pass through verbatim as `.rawCLI`.
+        let rawBuild = try XCTUnwrap(SwitchboardCommandParser.parse("container build --no-cache -t local/app:dev /tmp/ctx", context: ctx))
+        XCTAssertEqual(rawBuild.action, .rawCLI(arguments: ["build", "--no-cache", "-t", "local/app:dev", "/tmp/ctx"]))
+        let rawWriteConfig = try XCTUnwrap(SwitchboardCommandParser.parse("container cluster write-config --name cluster-dev --kubeconfig /tmp/kc", context: ctx))
+        XCTAssertEqual(rawWriteConfig.action, .rawCLI(arguments: ["cluster", "write-config", "--name", "cluster-dev", "--kubeconfig", "/tmp/kc"]))
+
+        // Registry ports do not corrupt the generated container name in `run <image>`.
+        let regPortRun = try XCTUnwrap(SwitchboardCommandParser.parse("run localhost:5000/my-app:v1 on 8080:80", context: ctx))
+        XCTAssertEqual(regPortRun.action, .runContainer(
+            arguments: ["run", "--detach", "--name", "my-app-8080", "--network", "default", "--publish", "8080:80", "localhost:5000/my-app:v1"],
+            image: "localhost:5000/my-app:v1",
+            name: "my-app-8080"
+        ))
+
+        // `VolumeRecord.parseTable` prefers DRIVER over TYPE in 1.7.1's `NAME  TYPE  DRIVER  OPTIONS` table.
+        let volTable = "NAME    TYPE    DRIVER  OPTIONS\npgdata  volume  local   \n"
+        let parsedVols = VolumeRecord.parseTable(volTable)
+        XCTAssertEqual(parsedVols.first?.name, "pgdata")
+        XCTAssertEqual(parsedVols.first?.driver, "local")
+
+        // `ClusterNodeSpecs.parse` ignores dash placeholders and `shortNodeName` keeps control plane named after the cluster.
+        let dashNodes = "CLUSTER  NODE          ROLE    STATE    CPUS  MEMORY  ADDR  PORTS\ndev      dev-worker-1  worker  stopped  -     -\n"
+        XCTAssertEqual(ClusterNodeSpecs.parse(dashNodes), [:])
+        XCTAssertEqual(ClusterRecord.shortNodeName("cluster-dev", in: "cluster-dev"), "cluster-dev")
+        XCTAssertEqual(ClusterRecord.shortNodeName("cluster-dev-worker-1", in: "cluster-dev"), "worker-1")
+    }
 }
 
 final class Chunks: @unchecked Sendable {
@@ -954,6 +1008,7 @@ func XCTAssertNoThrow<T>(_ expression: @autoclosure () throws -> T) {
         try suite.testSwitchboardCommandParserAndNodeGuard()
         try suite.testSwitchboardDestructiveAndInteractiveCLI()
         try suite.testSwitchboardRunPortsAndEmptyKubeconfig()
-        print("PASS: 36 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig")
+        try suite.testSwitchboardReviewEdgeCases()
+        print("PASS: 37 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig, switchboard review edge cases")
     }
 }
