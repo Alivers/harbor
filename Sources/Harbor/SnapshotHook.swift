@@ -99,7 +99,7 @@ enum SnapshotSampleData {
                 id: "queue-worker",
                 name: "queue-worker",
                 image: "web-api:dev",
-                state: "crashed (137)",
+                state: "unknown",
                 status: "2 CPU · 512 MB",
                 ports: "",
                 details: details(
@@ -233,8 +233,8 @@ enum SnapshotSampleData {
                 time: now.addingTimeInterval(-180),
                 tone: .bad,
                 isNew: true,
-                text: "queue-worker exited with code 137",
-                cliCommand: "container logs -n 300 queue-worker",
+                text: "queue-worker reported unknown runtime state",
+                cliCommand: "container inspect queue-worker",
                 target: .container("queue-worker")
             ),
             ChangeEvent(
@@ -312,8 +312,8 @@ enum SnapshotSampleData {
         case .container("queue-worker"):
             return """
             2026-12-11T13:37:44Z INFO  worker started concurrency=4 queue=invoices
-            2026-12-11T13:38:29Z WARN  batch-export allocation 498 MiB / 512 MiB limit
-            2026-12-11T13:38:30Z ERROR signal SIGKILL received (exit 137 · OOMKilled)
+            2026-12-11T13:38:29Z WARN  runtime heartbeat lost; status reported as unknown
+            2026-12-11T13:38:30Z WARN  inspect container configuration or restart via CLI
             """
         default:
             return "2026-12-11T13:40:00Z INFO  sample log stream for \(target.id)\n"

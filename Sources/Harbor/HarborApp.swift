@@ -60,7 +60,7 @@ struct HarborCommands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .shift])
             Divider()
-            Button("Refresh") { Task { await store.refresh() } }.keyboardShortcut("r")
+            Button("Refresh") { Task { await store.refresh(slowScope: .all) } }.keyboardShortcut("r")
         }
         CommandMenu("Switchboard") {
             Button("Toggle Column 01 · Networks & Containers") { store.toggleColumn(1) }.keyboardShortcut("1")

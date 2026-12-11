@@ -84,7 +84,7 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.14), value: store.confirmation?.id)
         .animation(.easeOut(duration: 0.14), value: store.toastMessage)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await store.refresh() }
+            Task { await store.refresh(includeSlowDue: true) }
         }
         .dropDestination(for: URL.self) { urls, _ in store.open(urls) }
         .snapshotHook(store: store)

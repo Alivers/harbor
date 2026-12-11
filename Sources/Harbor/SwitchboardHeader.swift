@@ -95,7 +95,7 @@ struct SwitchboardHeader: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.sbInk2)
-            TextField("Find or run: nginx on 8080, logs …, pull alpine…", text: query)
+            TextField("Find or run: nginx on 8080:80, logs …, pull alpine…", text: query)
                 .textFieldStyle(.plain)
                 .font(SBFont.button)
                 .foregroundStyle(Color.sbInk)
@@ -631,29 +631,40 @@ struct CommandDropdownOverlay: View {
                     .foregroundStyle(parsed.isWarning ? Color.sbWarn : Color.sbInk)
                     .lineLimit(2)
                 Spacer(minLength: 4)
-                Button(parsed.buttonLabel) {
-                    store.executeCommand(parsed)
+                if parsed.action == .noClusters {
+                    Button(parsed.buttonLabel) {
+                        store.commandQuery = ""
+                        store.commandStartersOpen = false
+                        store.present(.createCluster)
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                } else {
+                    Button(parsed.buttonLabel) {
+                        store.executeCommand(parsed)
+                    }
+                    .buttonStyle(SBButtonStyle(tone: parsed.requiresConfirmation ? .danger : .primary, compact: true))
                 }
-                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
             }
-            Text("$ " + parsed.cliPreview)
-                .font(SBFont.monoSmall)
-                .foregroundStyle(Color.sbInk2)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            if !parsed.cliPreview.isEmpty {
+                Text("$ " + parsed.cliPreview)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(Color.sbInk2)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
         .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(parsed.isWarning ? Color.sbWarnLine : Color.sbAccentLine, lineWidth: 1)
+                .strokeBorder(parsed.requiresConfirmation ? Color.sbBadLine : (parsed.isWarning ? Color.sbWarnLine : Color.sbAccentLine), lineWidth: 1)
         }
     }
 
     private var startersList: some View {
         let firstCtr = store.containers.first?.name ?? "web"
         let starters: [(phrase: String, cli: String)] = [
-            ("run nginx on 8080", "container run --detach --name nginx-8080 -p 8080:80 nginx:alpine"),
+            ("run nginx on 8080:80", "container run --detach --name nginx-8080 --publish 8080:80 nginx"),
             ("logs \(firstCtr)", "container logs -f \(firstCtr)"),
             ("pull alpine:latest", "container image pull alpine:latest"),
             ("shell \(firstCtr)", "container exec -it \(firstCtr) /bin/sh"),

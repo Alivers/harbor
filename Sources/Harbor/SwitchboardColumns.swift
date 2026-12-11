@@ -463,7 +463,7 @@ private struct ContainerRowCard: View {
         let busy = store.isBusy(container.id)
         let netInfo = container.details?.networks.first { $0.name == networkName } ?? container.details?.networks.first
         let ipShort: String = {
-            if bad { return container.state }
+            if bad { return "state unknown" }
             if container.running, let addr = netInfo?.address, !addr.isEmpty {
                 let hostOnly = addr.split(separator: "/").first ?? Substring(addr)
                 return hostOnly.split(separator: ".").last.map { ".\($0)" } ?? String(hostOnly)
@@ -524,7 +524,7 @@ private struct ContainerRowCard: View {
                 if !metricText.isEmpty {
                     Text(metricText)
                         .font(SBFont.monoSmall)
-                        .foregroundStyle(bad ? Color.sbBad : Color.sbInk2)
+                        .foregroundStyle(Color.sbInk2)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -532,15 +532,23 @@ private struct ContainerRowCard: View {
                 // Secondary actions appear ONLY on hover, keyboard focus, or selection.
                 if showSecondary {
                     HStack(spacing: 4) {
-                        Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                        if container.running {
-                            Button("Shell") { store.openShell(container) }
+                        if bad {
+                            Button("Inspect") { store.focus(id, subTab: .inspect, forceTrace: true) }
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                            if firstPort != nil {
-                                Button("Stop") { store.stop(container) }
+                            Button(busy ? "…" : "Start") { store.start(container) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .disabled(busy)
+                        } else {
+                            Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            if container.running {
+                                Button("Shell") { store.openShell(container) }
                                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                    .disabled(busy)
+                                if firstPort != nil {
+                                    Button("Stop") { store.stop(container) }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                        .disabled(busy)
+                                }
                             }
                         }
                     }
@@ -628,9 +636,8 @@ private struct ContainerRowCard: View {
     @ViewBuilder
     private func primaryActionButton(bad: Bool, busy: Bool, firstPort: PortMapping?, id: SwitchboardResourceID) -> some View {
         if bad {
-            Button(busy ? "…" : "Restart") { store.restart(container) }
+            Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
                 .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
-                .disabled(busy)
         } else if container.running, let port = firstPort, let url = port.url {
             Button(":\(String(port.hostPort)) ↗") { store.openPort(url, for: id) }
                 .buttonStyle(SBButtonStyle(tone: .plug, compact: true))

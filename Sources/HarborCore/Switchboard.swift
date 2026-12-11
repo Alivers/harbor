@@ -794,6 +794,7 @@ public struct SwitchboardFault: Identifiable, Equatable, Sendable {
         case startEngine
         case openEngineModal
         case focusLogs(SwitchboardResourceID)
+        case focusInspect(SwitchboardResourceID)
         case writeKubeconfig(cluster: String)
         case restartContainer(id: String)
         case refresh
@@ -817,11 +818,10 @@ public struct SwitchboardFault: Identifiable, Equatable, Sendable {
         self.secondaryLabel = secondaryLabel; self.secondaryAction = secondaryAction
     }
 
-    /// Evaluates whether a container state represents a genuine fault (not an intentional clean stop).
+    /// Apple Container 1.7.1 reports `RuntimeStatus` as `unknown`, `stopped`, `running`, or `stopping` (with no exit code).
+    /// Only `unknown` represents a container runtime fault.
     public static func isFaultedState(_ state: String) -> Bool {
-        let low = state.lowercased()
-        return low.contains("fail") || low.contains("error") || low.contains("crash")
-            || low.contains("dead") || low.contains("unhealthy") || low.contains("restart")
+        state.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "unknown"
     }
 
     public static func detect(
@@ -877,16 +877,17 @@ public struct SwitchboardFault: Identifiable, Equatable, Sendable {
         }
 
         for ctr in containers where isFaultedState(ctr.state) {
+            let target = SwitchboardResourceID.container(ctr.id)
             faults.append(SwitchboardFault(
                 id: "ctr-\(ctr.id)",
-                target: .container(ctr.id),
+                target: target,
                 code: "CTR",
                 name: ctr.name,
-                reason: ctr.state,
-                primaryLabel: "Restart",
-                primaryAction: .restartContainer(id: ctr.id),
-                secondaryLabel: "Logs",
-                secondaryAction: .focusLogs(.container(ctr.id))
+                reason: "state unknown",
+                primaryLabel: "Logs",
+                primaryAction: .focusLogs(target),
+                secondaryLabel: "Inspect",
+                secondaryAction: .focusInspect(target)
             ))
         }
 
@@ -943,6 +944,7 @@ public struct SwitchboardFault: Identifiable, Equatable, Sendable {
 public enum SwitchboardCommandParser {
     public enum Action: Equatable, Sendable {
         case runContainer(arguments: [String], image: String, name: String?)
+        case openRunForm(image: String, name: String?, hostPort: String)
         case openLogs(SwitchboardResourceID)
         case openShell(SwitchboardResourceID)
         case pullImage(reference: String)
@@ -958,8 +960,20 @@ public enum SwitchboardCommandParser {
         case stopEngine
         case openDisk
         case writeKubeconfig(cluster: String)
+        case noClusters
         case rawCLI(arguments: [String])
         case blockedClusterNodeLifecycle(cluster: String, node: String, verb: String)
+    }
+
+    public enum RunPortSpec: Equatable, Sendable {
+        case hostOnly(host: String)
+        case mapping(host: String, container: String)
+
+        public var hostPort: String {
+            switch self {
+            case .hostOnly(let host), .mapping(let host, _): return host
+            }
+        }
     }
 
     public struct Parsed: Equatable, Sendable {
@@ -967,7 +981,23 @@ public enum SwitchboardCommandParser {
         public var cliPreview: String
         public var buttonLabel: String
         public var isWarning: Bool
+        public var requiresConfirmation: Bool
+        public var runsInTerminal: Bool
         public var action: Action
+
+        public init(
+            title: String,
+            cliPreview: String,
+            buttonLabel: String,
+            isWarning: Bool = false,
+            requiresConfirmation: Bool = false,
+            runsInTerminal: Bool = false,
+            action: Action
+        ) {
+            self.title = title; self.cliPreview = cliPreview; self.buttonLabel = buttonLabel
+            self.isWarning = isWarning; self.requiresConfirmation = requiresConfirmation
+            self.runsInTerminal = runsInTerminal; self.action = action
+        }
     }
 
     public struct Context: Sendable {
@@ -979,6 +1009,138 @@ public enum SwitchboardCommandParser {
         }
     }
 
+    /// Parses the port token after `on` in `run <image> on <port>` (`8080` or `8080:80`).
+    public static func parseRunPort(_ token: String) -> RunPortSpec? {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let cleaned = trimmed.hasPrefix(":") ? String(trimmed.dropFirst()) : trimmed
+        func validPort(_ part: Substring) -> String? {
+            guard !part.isEmpty, part.allSatisfy(\.isNumber), let n = Int(part), (1...65535).contains(n) else { return nil }
+            return String(part)
+        }
+        let parts = cleaned.split(separator: ":", omittingEmptySubsequences: false)
+        if parts.count == 1, let h = validPort(parts[0]) {
+            return .hostOnly(host: h)
+        }
+        if parts.count == 2, let h = validPort(parts[0]), let c = validPort(parts[1]) {
+            return .mapping(host: h, container: c)
+        }
+        return nil
+    }
+
+    /// True if option tokens include `--all` or `-a` (standalone or in a short-flag bundle before `--`).
+    private static func hasAllFlag(_ tokens: [String]) -> Bool {
+        for tok in tokens {
+            if tok == "--" { break }
+            if tok == "--all" || tok == "-a" { return true }
+            if tok.hasPrefix("-"), !tok.hasPrefix("--"), tok.count > 2,
+               tok.dropFirst().allSatisfy(\.isLetter), tok.dropFirst().contains("a") {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// True when a `container <args...>` invocation is destructive and must ask for confirmation first.
+    public static func isDestructiveCLI(_ args: [String]) -> Bool {
+        let beforeEnd = Array(args.prefix { $0 != "--" })
+        guard let first = beforeEnd.first?.lowercased() else { return false }
+        let rest = Array(beforeEnd.dropFirst())
+        let positionals = rest.filter { !$0.hasPrefix("-") }.map { $0.lowercased() }
+        let second = positionals.first
+        let third = positionals.dropFirst().first
+
+        if ["delete", "rm", "prune", "kill"].contains(first) { return true }
+        if first == "stop", hasAllFlag(rest) { return true }
+        if first == "system" {
+            if second == "stop" { return true }
+            if second == "dns", let third, ["delete", "rm"].contains(third) { return true }
+        }
+        if first == "registry", second == "logout" { return true }
+        if ["volume", "network", "image", "cluster", "machine", "builder"].contains(first),
+           let second, ["delete", "rm", "prune"].contains(second) {
+            return true
+        }
+        if first == "builder", second == "stop" { return true }
+        if hasAllFlag(rest), beforeEnd.contains(where: { ["delete", "rm", "prune"].contains($0.lowercased()) }) {
+            return true
+        }
+        return false
+    }
+
+    /// True when a `container <args...>` invocation requires an interactive Terminal (`-i`, `-t`, `-it`,
+    /// `--interactive`, `--tty`, interactive `exec`, or inherently interactive subcommands).
+    public static func requiresTerminalCLI(_ args: [String]) -> Bool {
+        let beforeEnd = Array(args.prefix { $0 != "--" })
+        guard let first = beforeEnd.first?.lowercased() else { return false }
+        let rest = Array(beforeEnd.dropFirst())
+        let second = rest.first(where: { !$0.hasPrefix("-") })?.lowercased()
+
+        // Inherently interactive or admin-Terminal Apple Container commands.
+        if first == "registry" && second == "login" { return true }
+        if first == "machine" && second == "run" { return true }
+        if first == "system", second == "dns",
+           let third = rest.filter({ !$0.hasPrefix("-") }).dropFirst().first?.lowercased(),
+           ["create", "delete", "rm"].contains(third) {
+            return true
+        }
+
+        if first == "exec" || first == "run" {
+            // Options taking a separate value argument on `container run` / `container exec`.
+            let valueOptions: Set<String> = [
+                "-e", "--env", "--env-file", "--gid", "-u", "--user", "--uid", "-w", "--workdir", "--cwd", "--ulimit",
+                "-c", "--cpus", "-m", "--memory", "-a", "--arch", "--cap-add", "--cap-drop", "--cidfile",
+                "--dns", "--dns-domain", "--dns-option", "--dns-search", "--entrypoint", "--init-image",
+                "-k", "--kernel", "--kernel-arg", "-l", "--label", "--mount", "--name", "--network", "--os",
+                "--platform", "-p", "--publish", "--publish-socket", "--scheme", "--ssh", "--tmpfs",
+                "-v", "--volume", "--virtualization"
+            ]
+            var i = 0
+            var positionalStart: Int?
+            while i < rest.count {
+                let tok = rest[i]
+                if tok == "--" { positionalStart = i + 1; break }
+                if tok == "--interactive" || tok == "--tty" { return true }
+                if tok.hasPrefix("-"), !tok.hasPrefix("--"), tok.count >= 2 {
+                    let flags = tok.dropFirst()
+                    if flags.allSatisfy(\.isLetter) && (flags.contains("i") || flags.contains("t")) {
+                        return true
+                    }
+                }
+                if tok.hasPrefix("-") {
+                    if !tok.contains("="), valueOptions.contains(tok) { i += 2 } else { i += 1 }
+                    continue
+                }
+                positionalStart = i
+                break
+            }
+            if first == "exec", let start = positionalStart {
+                // `container exec <id>` with no process args or an interactive shell goes to Terminal.
+                let processArgs = Array(rest.dropFirst(start + 1))
+                if processArgs.isEmpty { return true }
+                let exe = URL(fileURLWithPath: processArgs[0]).lastPathComponent.lowercased()
+                let shells: Set<String> = ["sh", "bash", "zsh", "ash", "dash", "fish", "ksh"]
+                if shells.contains(exe) && processArgs.count == 1 { return true }
+                if exe == "env", processArgs.count == 2, shells.contains(processArgs[1].lowercased()) { return true }
+            }
+            return false
+        }
+
+        // Other subcommands: avoid false positives where `-i` is `--input` (`image load`) or `-t` is `--tag`/`--time`.
+        let shortIisInput = (first == "image" && second == "load")
+        let shortTisNotTTY = (first == "build" || first == "stop" || first == "image")
+        for tok in rest {
+            if tok == "--interactive" || tok == "--tty" { return true }
+            if tok.hasPrefix("-"), !tok.hasPrefix("--"), tok.count >= 2 {
+                let flags = tok.dropFirst()
+                guard flags.allSatisfy(\.isLetter) else { continue }
+                if !shortIisInput && flags.contains("i") { return true }
+                if !shortTisNotTTY && flags.contains("t") { return true }
+            }
+        }
+        return false
+    }
+
     public static func parse(_ raw: String, context: Context) -> Parsed? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var tokens = try? ArgumentTokenizer.split(trimmed), !tokens.isEmpty else { return nil }
@@ -988,6 +1150,7 @@ public enum SwitchboardCommandParser {
         guard let first = tokens.first else { return nil }
         let verb = first.lowercased()
         let rest = Array(tokens.dropFirst())
+        let quotedPreview = "container " + tokens.map(Command.quote).joined(separator: " ")
 
         func findClusterNode(_ token: String, allowPartial: Bool = true) -> (cluster: String, node: String)? {
             let low = token.lowercased()
@@ -1017,9 +1180,9 @@ public enum SwitchboardCommandParser {
                 ?? context.machines.first { $0.name.lowercased().contains(low) }
         }
 
-        // Guard raw `container start/stop/kill/delete <clusterNode>` too. Raw commands name containers exactly, so only an
-        // exact node name is refused; a substring match would block legitimate commands on ordinary containers.
-        if startsWithContainer && ["start", "stop", "kill", "delete", "rm"].contains(verb),
+        // Guard lifecycle commands on cluster nodes first (exact node names for raw/destructive CLI commands).
+        if ["start", "stop", "kill", "delete", "rm"].contains(verb),
+           startsWithContainer || ["kill", "delete", "rm"].contains(verb),
            let nodeHit = rest.filter({ !$0.hasPrefix("-") }).lazy.compactMap({ findClusterNode($0, allowPartial: false) }).first {
             return Parsed(
                 title: "Cluster nodes cannot \(verb) in 1.7.1 — inspect logs instead",
@@ -1030,22 +1193,80 @@ public enum SwitchboardCommandParser {
             )
         }
 
-        // `run nginx on 8080 [as name]` OR `run <flags...> <image>`
+        // Destructive & interactive CLI routing for raw `container …` commands (and explicit destructive/interactive flags).
+        let isDestructive = isDestructiveCLI(tokens)
+        let isTerminal = requiresTerminalCLI(tokens)
+        let isBarePruneUtility = !startsWithContainer && verb == "prune" && rest.isEmpty
+
+        if startsWithContainer && isDestructive {
+            return Parsed(
+                title: "Confirm destructive CLI command",
+                cliPreview: quotedPreview,
+                buttonLabel: isTerminal ? "Confirm & Terminal ↗" : "Confirm ↵",
+                isWarning: true,
+                requiresConfirmation: true,
+                runsInTerminal: isTerminal,
+                action: .rawCLI(arguments: tokens)
+            )
+        }
+
+        if startsWithContainer && isTerminal {
+            return Parsed(
+                title: "Run interactive command in Terminal",
+                cliPreview: quotedPreview,
+                buttonLabel: "Terminal ↗",
+                isWarning: false,
+                requiresConfirmation: false,
+                runsInTerminal: true,
+                action: .rawCLI(arguments: tokens)
+            )
+        }
+
+        if startsWithContainer && verb == "exec" {
+            return Parsed(
+                title: "Run command in container",
+                cliPreview: quotedPreview,
+                buttonLabel: "Run ↵",
+                action: .rawCLI(arguments: tokens)
+            )
+        }
+
+        if !startsWithContainer && isDestructive && !isBarePruneUtility {
+            return Parsed(
+                title: "Confirm destructive CLI command",
+                cliPreview: quotedPreview,
+                buttonLabel: isTerminal ? "Confirm & Terminal ↗" : "Confirm ↵",
+                isWarning: true,
+                requiresConfirmation: true,
+                runsInTerminal: isTerminal,
+                action: .rawCLI(arguments: tokens)
+            )
+        }
+
+        if !startsWithContainer && isTerminal && (verb == "run" || verb == "exec") {
+            return Parsed(
+                title: "Run interactive command in Terminal",
+                cliPreview: quotedPreview,
+                buttonLabel: "Terminal ↗",
+                runsInTerminal: true,
+                action: .rawCLI(arguments: tokens)
+            )
+        }
+
+        // `run nginx on 8080:80 [as name]`, `run nginx on 8080 [as name]`, OR `run <flags...> <image>`
         if verb == "run", !rest.isEmpty {
             if !rest[0].hasPrefix("-") && ImageReference.isValid(rest[0]) {
                 let rawImg = rest[0]
                 // An untagged reference stays untagged: the CLI resolves it to `latest`, as `container run` would.
                 let img = rawImg
-                var port: String?
+                var portSpec: RunPortSpec?
                 var explicitName: String?
                 var i = 1
                 var simpleNatural = true
                 while i < rest.count {
                     let tok = rest[i].lowercased()
-                    if tok == "on", i + 1 < rest.count {
-                        let p = rest[i + 1].trimmingCharacters(in: CharacterSet(charactersIn: ":"))
-                        if p.allSatisfy(\.isNumber), !p.isEmpty { port = p; i += 2; continue }
-                        if p.contains(":") { port = p; i += 2; continue }
+                    if tok == "on", i + 1 < rest.count, let parsedPort = parseRunPort(rest[i + 1]) {
+                        portSpec = parsedPort; i += 2; continue
                     }
                     if tok == "as", i + 1 < rest.count {
                         explicitName = rest[i + 1]; i += 2; continue
@@ -1056,17 +1277,30 @@ public enum SwitchboardCommandParser {
                 if simpleNatural {
                     let base = rawImg.split(separator: ":").first.flatMap { $0.split(separator: "/").last }.map(String.init) ?? "app"
                     let cleanBase = base.filter { $0.isLetter || $0.isNumber || $0 == "-" }
-                    let hostPort = port.map { $0.contains(":") ? $0 : "\($0):80" }
-                    let portSuffix = port?.split(separator: ":").first.map(String.init)
-                    let name = explicitName ?? (portSuffix.map { "\(cleanBase)-\($0)" } ?? "\(cleanBase)-1")
+                    let name = explicitName ?? (portSpec.map { "\(cleanBase)-\($0.hostPort)" } ?? "\(cleanBase)-1")
+
+                    // Single host port (`run nginx on 8080`): open the Run form prefilled so the user picks the container port.
+                    if case .hostOnly(let host)? = portSpec {
+                        let previewArgs = ["run", "--detach", "--name", name, "--network", "default", "--publish", "\(host):<container-port>", img]
+                        return Parsed(
+                            title: "Open Run form for \(img) on host :\(host) (pick container port)",
+                            cliPreview: "container " + previewArgs.map(Command.quote).joined(separator: " "),
+                            buttonLabel: "Configure ↵",
+                            action: .openRunForm(image: img, name: name, hostPort: host)
+                        )
+                    }
+
                     var args = ["run", "--detach", "--name", name, "--network", "default"]
-                    if let hostPort { args += ["--publish", hostPort] }
+                    var titleSuffix = ""
+                    if case .mapping(let host, let container)? = portSpec {
+                        args += ["--publish", "\(host):\(container)"]
+                        titleSuffix = " on \(host):\(container)"
+                    }
                     args.append(img)
                     return Parsed(
-                        title: "Run container \(name)" + (portSuffix.map { " on :\($0)" } ?? ""),
+                        title: "Run container \(name)\(titleSuffix)",
                         cliPreview: "container " + args.map(Command.quote).joined(separator: " "),
                         buttonLabel: "Run ↵",
-                        isWarning: false,
                         action: .runContainer(arguments: args, image: img, name: name)
                     )
                 }
@@ -1079,7 +1313,6 @@ public enum SwitchboardCommandParser {
                 title: "Run container from \(img)",
                 cliPreview: "container " + args.map(Command.quote).joined(separator: " "),
                 buttonLabel: "Run ↵",
-                isWarning: false,
                 action: .runContainer(arguments: args, image: img, name: nil)
             )
         }
@@ -1089,39 +1322,39 @@ public enum SwitchboardCommandParser {
             let low = targetTok.lowercased()
             if low == "engine" || low == "system" {
                 return Parsed(title: "Open engine service logs", cliPreview: "container system logs --last 5m",
-                              buttonLabel: "Open ↵", isWarning: false, action: .openLogs(.engine))
+                              buttonLabel: "Open ↵", action: .openLogs(.engine))
             }
             if low == "builder" || low == "buildkit" {
                 return Parsed(title: "Open BuildKit builder logs", cliPreview: "container logs -f buildkit",
-                              buttonLabel: "Open ↵", isWarning: false, action: .openLogs(.builder))
+                              buttonLabel: "Open ↵", action: .openLogs(.builder))
             }
             if let c = findContainer(targetTok) {
                 return Parsed(title: "Open live logs for \(c.name)", cliPreview: "container logs -f \(Command.quote(c.id))",
-                              buttonLabel: "Open ↵", isWarning: false, action: .openLogs(.container(c.id)))
+                              buttonLabel: "Open ↵", action: .openLogs(.container(c.id)))
             }
             if let node = findClusterNode(targetTok) {
                 return Parsed(title: "Open node logs for \(node.node)", cliPreview: "container logs -f \(Command.quote(node.node))",
-                              buttonLabel: "Open ↵", isWarning: false, action: .openLogs(.clusterNode(cluster: node.cluster, node: node.node)))
+                              buttonLabel: "Open ↵", action: .openLogs(.clusterNode(cluster: node.cluster, node: node.node)))
             }
             if let vm = findMachine(targetTok) {
                 return Parsed(title: "Open Linux machine logs for \(vm.name)", cliPreview: "container machine logs \(Command.quote(vm.name))",
-                              buttonLabel: "Open ↵", isWarning: false, action: .openLogs(.machine(vm.name)))
+                              buttonLabel: "Open ↵", action: .openLogs(.machine(vm.name)))
             }
         }
 
-        // `shell <target>` / `exec [-it] <target>`
+        // `shell <target>` / `exec <target>` (interactive shell shortcut)
         if (verb == "shell" || verb == "exec"), let targetTok = rest.first(where: { !$0.hasPrefix("-") }) {
             if let c = findContainer(targetTok) {
                 return Parsed(title: "Open shell in \(c.name)", cliPreview: "container exec -it \(Command.quote(c.id)) /bin/sh",
-                              buttonLabel: "Shell ↵", isWarning: false, action: .openShell(.container(c.id)))
+                              buttonLabel: "Shell ↵", runsInTerminal: true, action: .openShell(.container(c.id)))
             }
             if let node = findClusterNode(targetTok) {
                 return Parsed(title: "Open shell in node \(node.node)", cliPreview: "container exec -it \(Command.quote(node.node)) /bin/bash",
-                              buttonLabel: "Shell ↵", isWarning: false, action: .openShell(.clusterNode(cluster: node.cluster, node: node.node)))
+                              buttonLabel: "Shell ↵", runsInTerminal: true, action: .openShell(.clusterNode(cluster: node.cluster, node: node.node)))
             }
             if let vm = findMachine(targetTok) {
                 return Parsed(title: "Open shell in Linux machine \(vm.name)", cliPreview: "container machine run --name \(Command.quote(vm.name))",
-                              buttonLabel: "Shell ↵", isWarning: false, action: .openShell(.machine(vm.name)))
+                              buttonLabel: "Shell ↵", runsInTerminal: true, action: .openShell(.machine(vm.name)))
             }
         }
 
@@ -1131,7 +1364,7 @@ public enum SwitchboardCommandParser {
             let rawRef = rest.last!
             let ref = rawRef.contains(":") || rawRef.contains("@") ? rawRef : rawRef + ":latest"
             return Parsed(title: "Pull OCI image \(ref)", cliPreview: "container image pull \(Command.quote(ref))",
-                          buttonLabel: "Pull ↵", isWarning: false, action: .pullImage(reference: ref))
+                          buttonLabel: "Pull ↵", action: .pullImage(reference: ref))
         }
 
         // `build [-t] <tag> [ctx]`
@@ -1139,10 +1372,10 @@ public enum SwitchboardCommandParser {
             let cleaned = rest.filter { $0 != "-t" && $0 != "--tag" }
             if let firstArg = cleaned.first {
                 let tag = firstArg == "." ? "local/app:dev" : firstArg
-                let ctx = cleaned.count > 1 ? cleaned[1] : (firstArg == "." ? "." : ".")
+                let ctx = cleaned.count > 1 ? cleaned[1] : "."
                 return Parsed(title: "Build image \(tag) via BuildKit",
                               cliPreview: "container build --progress plain --tag \(Command.quote(tag)) \(Command.quote(ctx))",
-                              buttonLabel: "Build ↵", isWarning: false, action: .buildImage(tag: tag, context: ctx))
+                              buttonLabel: "Build ↵", action: .buildImage(tag: tag, context: ctx))
             }
         }
 
@@ -1164,18 +1397,18 @@ public enum SwitchboardCommandParser {
             if low == "engine" || low == "system" {
                 if verb == "stop" {
                     return Parsed(title: "Stop Apple Container engine", cliPreview: "container system stop",
-                                  buttonLabel: "Stop ↵", isWarning: true, action: .stopEngine)
+                                  buttonLabel: "Stop ↵", isWarning: true, requiresConfirmation: true, action: .stopEngine)
                 }
                 return Parsed(title: "Start Apple Container engine", cliPreview: "container system start --enable-kernel-install",
-                              buttonLabel: "Start ↵", isWarning: false, action: .startEngine)
+                              buttonLabel: "Start ↵", action: .startEngine)
             }
             if low == "builder" || low == "buildkit" {
                 if verb == "stop" {
                     return Parsed(title: "Stop BuildKit builder", cliPreview: "container builder stop",
-                                  buttonLabel: "Stop ↵", isWarning: false, action: .stopBuilder)
+                                  buttonLabel: "Stop ↵", action: .stopBuilder)
                 }
                 return Parsed(title: "Start BuildKit builder", cliPreview: "container builder start",
-                              buttonLabel: "Start ↵", isWarning: false, action: .startBuilder)
+                              buttonLabel: "Start ↵", action: .startBuilder)
             }
             if let c = findContainer(targetTok) {
                 let act: Action = verb == "stop" ? .stopContainer(id: c.id) : verb == "restart" ? .restartContainer(id: c.id) : .startContainer(id: c.id)
@@ -1183,33 +1416,40 @@ public enum SwitchboardCommandParser {
                     ? "container stop \(Command.quote(c.id)) && container start \(Command.quote(c.id))"
                     : "container \(verb) \(Command.quote(c.id))"
                 return Parsed(title: "\(verb.capitalized) container \(c.name)", cliPreview: preview,
-                              buttonLabel: "\(verb.capitalized) ↵", isWarning: false, action: act)
+                              buttonLabel: "\(verb.capitalized) ↵", action: act)
             }
             if let vm = findMachine(targetTok) {
                 if verb == "stop" {
                     return Parsed(title: "Stop Linux machine \(vm.name)", cliPreview: "container machine stop \(Command.quote(vm.name))",
-                                  buttonLabel: "Stop ↵", isWarning: false, action: .stopMachine(name: vm.name))
+                                  buttonLabel: "Stop ↵", action: .stopMachine(name: vm.name))
                 }
                 return Parsed(title: "Start Linux machine \(vm.name)", cliPreview: "container machine run --name \(Command.quote(vm.name))",
-                              buttonLabel: "Start ↵", isWarning: false, action: .startMachine(name: vm.name))
+                              buttonLabel: "Start ↵", runsInTerminal: true, action: .startMachine(name: vm.name))
             }
         }
 
-        // `df` / `system df` / `prune` / `clean`
-        if verb == "df" || (verb == "system" && rest.first?.lowercased() == "df") || verb == "prune" || verb == "clean" {
+        // `df` / `system df` / bare `prune` / `clean`
+        if verb == "df" || (verb == "system" && rest.first?.lowercased() == "df") || isBarePruneUtility || verb == "clean" {
             return Parsed(title: "Inspect disk usage & safe cleanup", cliPreview: "container system df",
-                          buttonLabel: "Open ↵", isWarning: false, action: .openDisk)
+                          buttonLabel: "Open ↵", action: .openDisk)
         }
 
         // `kubeconfig [cluster]` or `cluster write-config [--name] <cluster>`
         if verb == "kubeconfig" || (verb == "cluster" && rest.first?.lowercased() == "write-config") {
             let explicit = rest.last(where: { $0.lowercased() != "write-config" && !$0.hasPrefix("-") })
-            let clusterName = explicit ?? context.clusters.first?.name ?? "cluster-dev"
+            guard let clusterName = explicit ?? context.clusters.first?.name else {
+                return Parsed(
+                    title: "No clusters",
+                    cliPreview: "",
+                    buttonLabel: "Create cluster",
+                    isWarning: true,
+                    action: .noClusters
+                )
+            }
             return Parsed(
                 title: "Write kubeconfig for \(clusterName)",
                 cliPreview: "container cluster write-config --name \(Command.quote(clusterName))",
                 buttonLabel: "Write ↵",
-                isWarning: false,
                 action: .writeKubeconfig(cluster: clusterName)
             )
         }
@@ -1218,9 +1458,8 @@ public enum SwitchboardCommandParser {
         if startsWithContainer {
             return Parsed(
                 title: "Run Apple Container CLI command",
-                cliPreview: "container " + tokens.map(Command.quote).joined(separator: " "),
+                cliPreview: quotedPreview,
                 buttonLabel: "Run ↵",
-                isWarning: false,
                 action: .rawCLI(arguments: tokens)
             )
         }

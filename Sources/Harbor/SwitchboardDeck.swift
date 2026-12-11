@@ -288,10 +288,10 @@ private struct ResourceDeckContent: View {
                         Button("Open :\(String(port.hostPort)) ↗") { store.openPort(url, for: target) }
                             .buttonStyle(SBButtonStyle(tone: .plug, compact: true))
                     }
-                    Button(c.running ? "Stop" : (bad ? "Restart" : "Start")) {
-                        c.running ? store.stop(c) : (bad ? store.restart(c) : store.start(c))
+                    Button(c.running ? "Stop" : "Start") {
+                        c.running ? store.stop(c) : store.start(c)
                     }
-                    .buttonStyle(SBButtonStyle(tone: !c.running ? .primary : .normal, compact: true))
+                    .buttonStyle(SBButtonStyle(tone: (!c.running && !bad) ? .primary : .normal, compact: true))
                     .disabled(busy)
 
                     if confirmRemove {
@@ -478,7 +478,7 @@ private struct ResourceDeckContent: View {
             return nil
         case .container(let id):
             if let c = store.containers.first(where: { $0.id == id }), SwitchboardFault.isFaultedState(c.state) {
-                return ("FAULT", "Container \(c.name) reported state '\(c.state)'. Check live logs below or restart it.", .sbBad, .sbBadSoft, .sbBadLine)
+                return ("STATE UNKNOWN", "Container \(c.name) reported RuntimeStatus 'unknown'. Check logs below or inspect its JSON state.", .sbBad, .sbBadSoft, .sbBadLine)
             }
             return nil
         default:
@@ -1604,13 +1604,27 @@ private struct DiskDeckContent: View {
 
 private struct CreateDeckContent: View {
     @Environment(Store.self) private var store
+    @FocusState private var containerPortFocused: Bool
+
+    private var portDraftPair: (host: String, container: String) {
+        (
+            store.runDraftHostPort.trimmingCharacters(in: .whitespaces),
+            store.runDraftContainerPort.trimmingCharacters(in: .whitespaces)
+        )
+    }
 
     private var runOptions: RunOptions {
         var opts = RunOptions(image: store.runDraftImage)
         opts.name = store.runDraftName.trimmingCharacters(in: .whitespaces)
         opts.network = store.runDraftNetwork == "default" ? "" : store.runDraftNetwork
-        let port = store.runDraftPort.trimmingCharacters(in: .whitespaces)
-        if !port.isEmpty { opts.ports = [port] }
+        let (hostPort, containerPort) = portDraftPair
+        if !hostPort.isEmpty && !containerPort.isEmpty {
+            opts.ports = ["\(hostPort):\(containerPort)"]
+        } else if !hostPort.isEmpty {
+            opts.ports = ["\(hostPort):"]
+        } else if !containerPort.isEmpty {
+            opts.ports = [":\(containerPort)"]
+        }
         let vol = store.runDraftVolume.trimmingCharacters(in: .whitespaces)
         if !vol.isEmpty { opts.volumes = [vol] }
         if let cpus = Int(store.runDraftCPUs.trimmingCharacters(in: .whitespaces)), cpus > 0 { opts.cpus = cpus }
@@ -1634,7 +1648,15 @@ private struct CreateDeckContent: View {
     private var validationProblem: String? {
         guard store.engine.isRunning else { return "Start the Apple Container engine first." }
         switch store.createSubMode {
-        case .run: return runOptions.problem
+        case .run:
+            let (hostPort, containerPort) = portDraftPair
+            if !hostPort.isEmpty && containerPort.isEmpty {
+                return "Enter the container port for host :\(hostPort)."
+            }
+            if hostPort.isEmpty && !containerPort.isEmpty {
+                return "Enter the host port for container :\(containerPort)."
+            }
+            return runOptions.problem
         case .pull:
             let ref = store.pullDraftRef.trimmingCharacters(in: .whitespacesAndNewlines)
             return ImageReference.isValid(ref) ? nil : "Enter an OCI image reference, e.g. alpine:3.21."
@@ -1651,7 +1673,12 @@ private struct CreateDeckContent: View {
             var parts = ["container", "run", "--detach"]
             if !store.runDraftName.isEmpty { parts += ["--name", Command.quote(store.runDraftName)] }
             parts += ["--network", Command.quote(store.runDraftNetwork)]
-            if !store.runDraftPort.isEmpty { parts += ["--publish", Command.quote(store.runDraftPort)] }
+            let (hostPort, containerPort) = portDraftPair
+            if !hostPort.isEmpty || !containerPort.isEmpty {
+                let h = hostPort.isEmpty ? "<host>" : hostPort
+                let c = containerPort.isEmpty ? "<container-port>" : containerPort
+                parts += ["--publish", Command.quote("\(h):\(c)")]
+            }
             if !store.runDraftCPUs.isEmpty { parts += ["--cpus", Command.quote(store.runDraftCPUs)] }
             if !store.runDraftMemory.isEmpty { parts += ["--memory", Command.quote(store.runDraftMemory)] }
             if !store.runDraftVolume.isEmpty { parts += ["--volume", Command.quote(store.runDraftVolume)] }
@@ -1800,11 +1827,29 @@ private struct CreateDeckContent: View {
                     TextField("edge-proxy", text: $bindable.runDraftName)
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                 }
-                deckField(label: "Host:ctr port") {
-                    TextField("8080:80", text: $bindable.runDraftPort)
-                        .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
+                deckField(label: "Host : container port") {
+                    HStack(spacing: 4) {
+                        TextField("8080", text: $bindable.runDraftHostPort)
+                            .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
+                            .multilineTextAlignment(.trailing)
+                        Text(":").font(SBFont.monoMedium).foregroundStyle(Color.sbInk2)
+                        TextField("80", text: $bindable.runDraftContainerPort)
+                            .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
+                            .focused($containerPortFocused)
+                            .onSubmit { if validationProblem == nil { submit() } }
+                    }
                 }
-                .frame(maxWidth: 160)
+                .frame(maxWidth: 180)
+                .onAppear {
+                    if store.pendingContainerPortFocus {
+                        store.pendingContainerPortFocus = false
+                        Task { @MainActor in containerPortFocused = true }
+                    }
+                }
+                .onChange(of: store.runContainerPortFocusRequest) { _, _ in
+                    store.pendingContainerPortFocus = false
+                    Task { @MainActor in containerPortFocused = true }
+                }
             }
 
             HStack(spacing: 8) {
@@ -1923,16 +1968,26 @@ private struct CreateDeckContent: View {
     private func submit() {
         switch store.createSubMode {
         case .run:
-            guard (try? store.runContainer(runOptions)) != nil else { return }
-            store.deckMode = .resource
+            do {
+                try store.runContainer(runOptions)
+                store.deckMode = .resource
+            } catch {
+                store.report("Run container", error)
+                store.showToast(error.localizedDescription)
+            }
         case .pull:
             let ref = store.pullDraftRef.trimmingCharacters(in: .whitespacesAndNewlines)
             guard ImageReference.isValid(ref) else { return }
             store.pull(ref)
             store.deckMode = .resource
         case .build:
-            guard (try? store.build(buildOptions)) != nil else { return }
-            store.deckMode = .resource
+            do {
+                try store.build(buildOptions)
+                store.deckMode = .resource
+            } catch {
+                store.report("Build image", error)
+                store.showToast(error.localizedDescription)
+            }
         }
     }
 }
