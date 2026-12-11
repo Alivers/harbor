@@ -453,7 +453,7 @@ struct HostFabricPopover: View {
                 status: store.statusKind(for: .builder),
                 name: store.builderStatus?.id ?? "builder",
                 code: "BLD",
-                sub: store.builderStatus?.summary ?? "BuildKit · not started"
+                sub: store.engine.isRunning ? (store.builderStatus?.summary ?? "BuildKit · not started") : "BuildKit · engine stopped"
             ) {
                 Button(builderBusy ? "Working…" : (bldRunning ? "Stop" : "Start")) {
                     bldRunning ? store.stopBuilder() : store.startBuilder()
@@ -476,19 +476,58 @@ struct HostFabricPopover: View {
             }
 
             // Registry tile
-            hostTile(
-                id: .registry(store.registries.first?.hostname ?? ""),
-                icon: .registry,
-                status: .none,
-                name: store.registries.first?.hostname ?? "registries",
-                code: "REG",
-                sub: regSub
-            ) {
-                if let op = NativeOperation.named("registry login") {
-                    Button("Log in") { store.present(.operation(NativeRequest(op))) }
-                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            let regTarget = SwitchboardResourceID.registry(store.registries.first?.hostname ?? "")
+            let regHighlighted = store.deckMode == .resource && store.activeTarget == regTarget && store.traceActive
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Button {
+                        store.focus(regTarget, forceTrace: true)
+                    } label: {
+                        HStack(spacing: 6) {
+                            SBIcon(kind: .registry, size: 12, color: .sbInk2)
+                            Text(store.registries.first?.hostname ?? "registries")
+                                .font(SBFont.rowName)
+                                .foregroundStyle(Color.sbInk)
+                                .lineLimit(1)
+                            SBTag(text: "REG")
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+
+                    if let op = NativeOperation.named("registry login") {
+                        Button("Log in") { store.present(.operation(NativeRequest(op))) }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    }
+                }
+
+                if store.registries.isEmpty {
+                    Text(regSub)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbInk2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } else {
+                    ForEach(store.registries) { reg in
+                        let busy = store.isBusy("registry " + reg.hostname)
+                        HStack(spacing: 6) {
+                            Text(reg.username.isEmpty ? reg.hostname : "\(reg.hostname) (\(reg.username))")
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            Button(busy ? "Logging out…" : "Log out") {
+                                store.confirmLogoutRegistry(reg.hostname)
+                            }
+                            .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                            .disabled(busy || !store.engine.isRunning)
+                        }
+                    }
                 }
             }
+            .sbHostTile(kind: .registry, highlighted: regHighlighted)
 
             Rectangle().fill(Color.sbDivider).frame(height: 1)
 

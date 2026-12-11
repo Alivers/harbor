@@ -264,6 +264,7 @@ struct SlowRefreshScope: OptionSet {
     var commandQuery = ""
     var commandStartersOpen = false
     var commandDropdownDismissed = false
+    var commandSelectedIndex: Int? = nil
     var commandFocusRequest = 0
     var hostPopoverOpen = false {
         didSet {
@@ -289,8 +290,11 @@ struct SlowRefreshScope: OptionSet {
     @ObservationIgnored private var lastSlowRefresh = Date.distantPast
     @ObservationIgnored private var pendingSlowScope: SlowRefreshScope = []
     @ObservationIgnored private var pendingIncludeSlowDue = false
+    @ObservationIgnored private var pendingFullRefresh = false
+    @ObservationIgnored private var skippedAuxiliaryInBackground = false
     @ObservationIgnored private var refreshQueued = false
     @ObservationIgnored private var seededInitialSelection = false
+    @ObservationIgnored private weak var savedFirstResponder: NSResponder?
     @ObservationIgnored var versionPath = ""
     @ObservationIgnored var lastUpdateCheck = UserDefaults.standard.object(forKey: Preference.lastUpdateCheck) as? Date ?? .distantPast
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -431,6 +435,7 @@ struct SlowRefreshScope: OptionSet {
 
     /// All network groups in Column 01: configured networks plus any network referenced by containers.
     var effectiveNetworks: [NetworkRecord] {
+        guard engine.isRunning else { return [] }
         var result = networks
         var seen = Set(result.map(\.name))
         if !seen.contains("default") {
@@ -485,6 +490,16 @@ struct SlowRefreshScope: OptionSet {
     }
 
     func statusKind(for target: SwitchboardResourceID) -> SBStatusKind {
+        if !engine.isRunning {
+            switch target {
+            case .engine:
+                return engine == .checking ? .idle : .bad
+            case .builder, .container, .cluster, .clusterNode, .machine:
+                return .idle
+            case .dns, .registry, .network, .volume, .image, .unusedImages:
+                return .none
+            }
+        }
         switch target {
         case .engine:
             switch engine {
@@ -561,6 +576,7 @@ struct SlowRefreshScope: OptionSet {
         commandQuery = ""
         commandStartersOpen = false
         commandDropdownDismissed = false
+        commandSelectedIndex = nil
         hostPopoverOpen = false
         let onDemand = slowScope(for: target)
         if !onDemand.isEmpty {
@@ -677,6 +693,7 @@ struct SlowRefreshScope: OptionSet {
     func focusCommandBar() {
         hostPopoverOpen = false
         commandDropdownDismissed = false
+        commandSelectedIndex = nil
         commandStartersOpen = true
         commandFocusRequest += 1
     }
@@ -707,30 +724,33 @@ struct SlowRefreshScope: OptionSet {
                 Task { await checkForUpdate() }
             } else if Preference.enabled(Preference.menuBarExtra), Date().timeIntervalSince(lastBackgroundRead) >= 30 {
                 lastBackgroundRead = Date()
-                await refresh(includeSlowDue: false)
+                await refresh(backgroundOnly: true)
             }
             try? await Task.sleep(for: .seconds(6))
         }
     }
 
-    func refresh(slowScope: SlowRefreshScope = [], includeSlowDue: Bool = false) async {
+    func refresh(slowScope: SlowRefreshScope = [], includeSlowDue: Bool = false, backgroundOnly: Bool = false) async {
         guard !SnapshotMode.isSampleMode else { return }
         pendingSlowScope.formUnion(slowScope)
         if includeSlowDue { pendingIncludeSlowDue = true }
+        if !backgroundOnly { pendingFullRefresh = true }
         guard !refreshing else { refreshQueued = true; return }
         refreshing = true; defer { refreshing = false }
         repeat {
             refreshQueued = false
-            let runSlowDue = pendingIncludeSlowDue
-            pendingIncludeSlowDue = false
-            await readNativeState(includeSlowDue: runSlowDue)
+            let runFull = pendingFullRefresh
+            pendingFullRefresh = false
+            let runSlowDue = runFull ? pendingIncludeSlowDue : false
+            if runFull { pendingIncludeSlowDue = false }
+            await readNativeState(tier: runFull ? (runSlowDue ? .activeFull : .activeFast) : .backgroundMenuBar, includeSlowDue: runSlowDue)
         } while refreshQueued
         if !initialRefreshCompleted {
             initialRefreshCompleted = true
         }
     }
 
-    private func readNativeState(includeSlowDue: Bool) async {
+    private func readNativeState(tier: SwitchboardPollTier, includeSlowDue: Bool) async {
         if !FileManager.default.isExecutableFile(atPath: config.container), let found = RuntimeConfig.locate("container") { adoptCLI(found) }
         let snapshot = config
         guard FileManager.default.isExecutableFile(atPath: snapshot.container) else {
@@ -738,7 +758,7 @@ struct SlowRefreshScope: OptionSet {
             return
         }
         if versionPath != snapshot.container { await refreshVersion() }
-        let list = snapshot.nativeCommand(["list", "--all", "--format", "json"])
+        let list = snapshot.nativeCommand(SwitchboardPollTier.backgroundMenuBar.commandPaths[0])
         let output: String
         do {
             output = try await Runner.checked(list, timeout: 10)
@@ -758,6 +778,16 @@ struct SlowRefreshScope: OptionSet {
         var rows = containers, listFailure: String?
         do { rows = try NativeParser.containers(output) } catch { listFailure = error.localizedDescription }
 
+        // Background menu-bar polling reads ONLY engine state and the container list; all other reads resume on window activation.
+        if !tier.readsAuxiliaryResources {
+            skippedAuxiliaryInBackground = true
+            apply(.running, snapshot, containers: rows, containerError: listFailure, preserveImages: true)
+            return
+        }
+
+        let resumingFromBackground = skippedAuxiliaryInBackground
+        skippedAuxiliaryInBackground = false
+
         var imageRows = images, imageFailure: String?, skipped: String?
         do {
             let result = try await Runner.run(snapshot.nativeCommand(["image", "list", "--format", "json"]), timeout: 10)
@@ -776,7 +806,7 @@ struct SlowRefreshScope: OptionSet {
         var dueScope = pendingSlowScope
         pendingSlowScope = []
         let now = Date()
-        if lastSlowRefresh == .distantPast || (includeSlowDue && now.timeIntervalSince(lastSlowRefresh) >= 45) {
+        if lastSlowRefresh == .distantPast || resumingFromBackground || (includeSlowDue && now.timeIntervalSince(lastSlowRefresh) >= 45) {
             dueScope.formUnion(.all)
         }
         if !dueScope.isEmpty {
@@ -786,7 +816,8 @@ struct SlowRefreshScope: OptionSet {
 
     private func apply(_ state: EngineState, _ snapshot: RuntimeConfig, containers rows: [ContainerRow] = [],
                        containerError listFailure: String? = nil, images imageRows: [ImageRow] = [],
-                       imageError failure: String? = nil, imageWarning warning: String? = nil) {
+                       imageError failure: String? = nil, imageWarning warning: String? = nil,
+                       preserveImages: Bool = false) {
         guard config == snapshot else { return }
         let prevContainers = containers
         let prevEngine = engine
@@ -802,6 +833,29 @@ struct SlowRefreshScope: OptionSet {
                 )
             }
         }
+
+        if !state.isRunning {
+            let offline = SwitchboardDaemonState.offlineReset()
+            if containers != offline.containers {
+                containers = offline.containers
+                rebuildTopology()
+            }
+            if images != offline.images { images = offline.images }
+            if networks != offline.networks { networks = offline.networks }
+            if volumes != offline.volumes { volumes = offline.volumes }
+            if clusters != offline.clusters { clusters = offline.clusters }
+            if clusterNodeSpecs != offline.clusterNodeSpecs { clusterNodeSpecs = offline.clusterNodeSpecs }
+            if machines != offline.machines { machines = offline.machines }
+            if builderStatus != offline.builderStatus { builderStatus = offline.builderStatus }
+            if systemStatus != offline.systemStatus { systemStatus = offline.systemStatus }
+            if !liveMetrics.isEmpty { liveMetrics = [:] }
+            if containerError != nil { containerError = nil }
+            if imageError != nil { imageError = nil }
+            if imageWarning != nil { imageWarning = nil }
+            lastSlowRefresh = .distantPast
+            return
+        }
+
         if containers != rows {
             if initialRefreshCompleted {
                 recordContainerTransitions(old: prevContainers, new: rows)
@@ -810,9 +864,11 @@ struct SlowRefreshScope: OptionSet {
             rebuildTopology()
         }
         if containerError != listFailure { containerError = listFailure }
-        if images != imageRows { images = imageRows }
-        if imageError != failure { imageError = failure }
-        if failure == nil, imageWarning != warning { imageWarning = warning }
+        if !preserveImages {
+            if images != imageRows { images = imageRows }
+            if imageError != failure { imageError = failure }
+            if failure == nil, imageWarning != warning { imageWarning = warning }
+        }
     }
 
     private func seedInitialTabs() {
@@ -1163,9 +1219,34 @@ struct SlowRefreshScope: OptionSet {
 
     // MARK: Sheets & Confirmations
 
+    private func captureFirstResponderIfNeeded() {
+        guard sheet == nil && confirmation == nil else { return }
+        if let responder = NSApp.keyWindow?.firstResponder, responder !== NSApp.keyWindow {
+            savedFirstResponder = responder
+        }
+    }
+
+    private func restoreFirstResponderIfIdle() {
+        guard sheet == nil && confirmation == nil else { return }
+        let target = savedFirstResponder
+        savedFirstResponder = nil
+        Task { @MainActor in
+            guard self.sheet == nil && self.confirmation == nil, let window = NSApp.keyWindow else { return }
+            if let view = target as? NSView, view.window === window, view.acceptsFirstResponder {
+                window.makeFirstResponder(view)
+            } else if let target, !(target is NSView), target.acceptsFirstResponder {
+                window.makeFirstResponder(target)
+            } else {
+                window.makeFirstResponder(window.contentView)
+            }
+        }
+    }
+
     func present(_ route: SheetRoute) {
+        captureFirstResponderIfNeeded()
         hostPopoverOpen = false
         commandStartersOpen = false
+        commandSelectedIndex = nil
         confirmation = nil
         sheet = route
         if case .engine = route {
@@ -1173,15 +1254,23 @@ struct SlowRefreshScope: OptionSet {
         }
     }
 
-    func dismissSheet() { sheet = nil }
+    func dismissSheet() {
+        sheet = nil
+        restoreFirstResponderIfIdle()
+    }
 
     func confirm(title: String, message: String, confirmTitle: String, destructive: Bool = true, action: @escaping @MainActor () -> Void) {
+        captureFirstResponderIfNeeded()
         hostPopoverOpen = false
         commandStartersOpen = false
+        commandSelectedIndex = nil
         confirmation = ConfirmationRequest(title: title, message: message, confirmTitle: confirmTitle, destructive: destructive, action: action)
     }
 
-    func dismissConfirmation() { confirmation = nil }
+    func dismissConfirmation() {
+        confirmation = nil
+        restoreFirstResponderIfIdle()
+    }
 
     private func isShowing(_ job: Job) -> Bool {
         if case .output(let shown)? = sheet { return shown === job }
@@ -1330,6 +1419,17 @@ struct SlowRefreshScope: OptionSet {
         perform("Log out of \(hostname)", command: config.nativeCommand(["registry", "logout", hostname]), subject: "registry " + hostname)
     }
 
+    func confirmLogoutRegistry(_ hostname: String) {
+        confirm(
+            title: "Log out of \(hostname)?",
+            message: "Removes saved credentials from macOS Keychain.\n\nExact command:\ncontainer registry logout \(Command.quote(hostname))",
+            confirmTitle: "Log out",
+            destructive: true
+        ) {
+            self.logoutRegistry(hostname)
+        }
+    }
+
     func pruneAllSafe() {
         let snapshot = config
         let hasCtrs = (diskUsage?.containers.reclaimable ?? 0) > 0 || containers.contains(where: { !$0.running })
@@ -1381,6 +1481,7 @@ struct SlowRefreshScope: OptionSet {
         commandQuery = ""
         commandStartersOpen = false
         commandDropdownDismissed = false
+        commandSelectedIndex = nil
         switch parsed.action {
         case .runContainer(let args, let image, _):
             perform("Run \(image)", command: config.nativeCommand(args), timeout: 1800)

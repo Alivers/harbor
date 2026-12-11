@@ -383,20 +383,27 @@ private struct NetworkRailSection: View {
                             .font(SBFont.nameBold)
                             .foregroundStyle(labelColor)
                             .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(3)
                         if !network.subnet.isEmpty {
                             Text(network.subnet)
                                 .font(SBFont.monoSmall)
                                 .foregroundStyle(Color.sbInk2)
                                 .lineLimit(1)
+                                .fixedSize()
+                                .layoutPriority(2)
                         }
                         Rectangle()
                             .fill(netTraced ? Color.sbAccentLine : Color.sbWire)
+                            .frame(minWidth: 0, maxWidth: .infinity)
                             .frame(height: 1)
-                            .frame(maxWidth: .infinity)
+                            .layoutPriority(0)
                         Text(summaryText)
                             .font(SBFont.monoSmall)
                             .foregroundStyle(badInNet > 0 ? Color.sbBad : Color.sbInk2)
-                            .fixedSize()
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .layoutPriority(1)
                     }
                     .contentShape(.rect)
                 }
@@ -1103,7 +1110,7 @@ private struct Column03VolumesImages: View {
                             .help(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
                             .accessibilityLabel(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
 
-                            Text("VOLUMES · VIRTIOFS")
+                            Text(VolumeRecord.sectionHeader(for: volSummaries.map(\.volume)))
                                 .font(SBFont.sectionTitle)
                                 .foregroundStyle(Color.sbInk2)
                                 .lineLimit(1)

@@ -390,10 +390,19 @@ private struct ResourceDeckContent: View {
             case .dns:
                 Button("Edit defaults") { store.present(.engine) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-            case .registry:
+            case .registry(let host):
                 if let op = NativeOperation.named("registry login") {
                     Button("Log in") { store.present(.operation(NativeRequest(op))) }
                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+                let activeHost = host.isEmpty ? (store.registries.first?.hostname ?? "") : host
+                if !activeHost.isEmpty, store.registries.contains(where: { $0.hostname == activeHost }) {
+                    let busy = store.isBusy("registry " + activeHost)
+                    Button(busy ? "Logging out…" : "Log out") {
+                        store.confirmLogoutRegistry(activeHost)
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                    .disabled(busy || !store.engine.isRunning)
                 }
             case .network(let name):
                 Button("+ Run here") { store.openCreate(mode: .run, network: name) }
@@ -428,8 +437,22 @@ private struct ResourceDeckContent: View {
     }
 
     private func resourceStateText(for target: SwitchboardResourceID) -> String {
+        if !store.engine.isRunning {
+            switch target {
+            case .engine:
+                switch store.engine {
+                case .checking: return "connecting"
+                case .missingCLI: return "not installed"
+                case .stopped, .running: return "stopped"
+                }
+            case .builder, .container, .cluster, .clusterNode, .machine:
+                return "unknown"
+            default:
+                return ""
+            }
+        }
         switch target {
-        case .engine: return store.engine.isRunning ? "running" : "stopped"
+        case .engine: return "running"
         case .builder: return store.builderStatus?.state ?? "stopped"
         case .container(let id): return store.containers.first { $0.id == id }?.state ?? "stopped"
         case .cluster(let name): return store.clusters.first { $0.name == name }?.stateText ?? "stopped"
@@ -856,6 +879,29 @@ private struct DeckOverviewPane: View {
                             .padding(.vertical, 3)
                             .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
                         }
+                    } else if case .registry = target, !store.registries.isEmpty {
+                        ForEach(store.registries) { reg in
+                            let busy = store.isBusy("registry " + reg.hostname)
+                            HStack(spacing: 8) {
+                                Text(reg.hostname)
+                                    .font(SBFont.monoMedium)
+                                    .foregroundStyle(Color.sbInk)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(reg.username.isEmpty ? "authenticated" : reg.username)
+                                    .font(SBFont.monoSmall)
+                                    .foregroundStyle(Color.sbInk2)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Button(busy ? "Logging out…" : "Log out") {
+                                    store.confirmLogoutRegistry(reg.hostname)
+                                }
+                                .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                                .disabled(busy || !store.engine.isRunning)
+                            }
+                            .padding(.vertical, 3)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                        }
                     } else {
                         ForEach(middleRows(for: target), id: \.0) { row in
                             overviewKVRow(key: row.0, value: row.1, valueColor: row.2)
@@ -936,7 +982,9 @@ private struct DeckOverviewPane: View {
         let name = store.displayName(for: target)
         switch target {
         case .container(let id):
-            guard let c = store.containers.first(where: { $0.id == id }) else { return [("name", name, .sbInk)] }
+            guard store.engine.isRunning, let c = store.containers.first(where: { $0.id == id }) else {
+                return [("name", name, .sbInk), ("kind", "CTR", .sbInk), ("state", store.engine.isRunning ? "stopped" : "unknown", .sbInk2)]
+            }
             let net = c.details?.networks.first
             return [
                 ("name", c.name, .sbInk),
@@ -948,9 +996,11 @@ private struct DeckOverviewPane: View {
             ]
         case .volume(let vName):
             let summary = store.volumeSummaries.first { $0.volume.name == vName }
+            let driverParts = [summary?.volume.driver, summary?.volume.format].compactMap { $0 }.filter { !$0.isEmpty }
+            let kindLabel = driverParts.isEmpty ? "VOL" : "VOL (\(driverParts.joined(separator: " / ")))"
             return [
                 ("name", vName, .sbInk),
-                ("kind", "VOL (virtiofs)", .sbInk),
+                ("kind", kindLabel, .sbInk),
                 ("status", summary?.isMounted == true ? "mounted" : "unused", summary?.isMounted == true ? .sbOk : .sbInk2),
                 ("summary", summary?.mountSummary ?? "—", .sbInk),
                 ("size", summary?.volume.sizeLabel ?? "—", .sbInk)
@@ -973,11 +1023,12 @@ private struct DeckOverviewPane: View {
                 ("cli", store.config.container, .sbInk2)
             ]
         case .builder:
-            let b = store.builderStatus
+            let b = store.engine.isRunning ? store.builderStatus : nil
+            let bState = store.engine.isRunning ? (b?.state ?? "stopped") : "unknown"
             return [
                 ("name", b?.id ?? "buildkit", .sbInk),
                 ("kind", "BLD (BuildKit)", .sbInk),
-                ("state", b?.state ?? "stopped", b?.running == true ? .sbOk : .sbInk2),
+                ("state", bState, b?.running == true ? .sbOk : .sbInk2),
                 ("resources", b.map { "\($0.cpus) CPU · \(SystemDiskUsage.formatCompact($0.memoryBytes))" } ?? "—", .sbInk),
                 ("image", b?.image ?? "—", .sbInk2)
             ]
@@ -1473,8 +1524,10 @@ private struct DiskDeckContent: View {
         let df = store.diskUsage ?? SystemDiskUsage()
         let activeStr = SystemDiskUsage.formatCompact(df.activeBytes)
         let reclaimStr = SystemDiskUsage.formatCompact(df.reclaimableBytes)
-        let bldExists = store.builderStatus != nil
-        let bldMemStr = store.builderStatus.map { $0.memoryBytes > 0 ? SystemDiskUsage.formatCompact($0.memoryBytes) : $0.state } ?? "none"
+        let bld = store.engine.isRunning ? store.builderStatus : nil
+        let bldExists = bld != nil
+        let bldStateText = store.engine.isRunning ? (bld?.state ?? "none") : "engine stopped"
+        let bldStatusKind: SBStatusKind = bld?.running == true ? .ok : (bldExists ? .idle : .none)
 
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -1556,7 +1609,7 @@ private struct DiskDeckContent: View {
                         hasReclaimable: df.volumes.reclaimable > 0 || store.volumeSummaries.contains(where: { !$0.isMounted }),
                         busy: store.isBusy("prune-volumes") || store.isBusy("prune-all"),
                         detail: store.volumeSummaries.contains(where: { !$0.isMounted })
-                            ? "Unattached virtiofs volumes. Mounted volumes stay protected."
+                            ? "Unattached local volumes. Mounted volumes stay protected."
                             : "All volumes are mounted.",
                         cmd: "container volume prune",
                         buttonLabel: "Prune volumes"
@@ -1568,12 +1621,13 @@ private struct DiskDeckContent: View {
 
                     diskCard(
                         title: "BuildKit builder",
-                        size: bldExists ? bldMemStr : "0 B",
+                        size: nil,
+                        stateBadge: (bldStatusKind, bldStateText),
                         hasReclaimable: bldExists,
                         busy: store.isBusy("builder"),
                         detail: bldExists
                             ? "Deletes the BuildKit builder container and its layer cache; recreated on next build."
-                            : "No builder instance configured.",
+                            : (store.engine.isRunning ? "No builder instance configured." : "Start the engine to inspect or delete the builder."),
                         cmd: "container builder delete --force",
                         buttonLabel: "Delete builder"
                     ) {
@@ -1603,13 +1657,33 @@ private struct DiskDeckContent: View {
         }
     }
 
-    private func diskCard(title: String, size: String, hasReclaimable: Bool, busy: Bool, detail: String, cmd: String, buttonLabel: String, action: @escaping () -> Void) -> some View {
+    private func diskCard(
+        title: String,
+        size: String?,
+        stateBadge: (SBStatusKind, String)? = nil,
+        hasReclaimable: Bool,
+        busy: Bool,
+        detail: String,
+        cmd: String,
+        buttonLabel: String,
+        action: @escaping () -> Void
+    ) -> some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return VStack(alignment: .leading, spacing: 7) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(title).font(SBFont.bodySemibold).foregroundStyle(Color.sbInk).lineLimit(1)
                 Spacer()
-                Text(size).font(SBFont.nameBold).foregroundStyle(hasReclaimable ? Color.sbAccent : Color.sbOk)
+                if let size {
+                    Text(size).font(SBFont.nameBold).foregroundStyle(hasReclaimable ? Color.sbAccent : Color.sbOk)
+                } else if let (kind, label) = stateBadge {
+                    HStack(spacing: 4) {
+                        if kind != .none { SBStatusGlyph(status: kind, size: 8, decorative: true) }
+                        Text(label)
+                            .font(SBFont.monoSmallMedium)
+                            .foregroundStyle(kind == .ok ? Color.sbOk : Color.sbInk2)
+                    }
+                    .fixedSize()
+                }
             }
             Text(detail)
                 .font(SBFont.secondary)

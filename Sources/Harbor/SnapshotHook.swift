@@ -161,10 +161,10 @@ enum SnapshotSampleData {
         ]
 
         let volumes: [VolumeRecord] = [
-            VolumeRecord(name: "pgdata", driver: "virtiofs", source: "/var/lib/container/volumes/pgdata", sizeBytes: 1_240_000_000),
-            VolumeRecord(name: "app-config", driver: "virtiofs", source: "/var/lib/container/volumes/app-config", sizeBytes: 24_576),
-            VolumeRecord(name: "build-cache", driver: "virtiofs", source: "/var/lib/container/volumes/build-cache", sizeBytes: 628_000_000),
-            VolumeRecord(name: "tmp-scratch", driver: "virtiofs", source: "/var/lib/container/volumes/tmp-scratch", sizeBytes: 12_582_912)
+            VolumeRecord(name: "pgdata", driver: "local", format: "ext4", source: "/Users/dev/Library/Application Support/com.apple.container/volumes/pgdata/volume.img", sizeBytes: 1_240_000_000),
+            VolumeRecord(name: "app-config", driver: "local", format: "ext4", source: "/Users/dev/Library/Application Support/com.apple.container/volumes/app-config/volume.img", sizeBytes: 24_576),
+            VolumeRecord(name: "build-cache", driver: "local", format: "ext4", source: "/Users/dev/Library/Application Support/com.apple.container/volumes/build-cache/volume.img", sizeBytes: 628_000_000),
+            VolumeRecord(name: "tmp-scratch", driver: "local", format: "ext4", source: "/Users/dev/Library/Application Support/com.apple.container/volumes/tmp-scratch/volume.img", sizeBytes: 12_582_912)
         ]
 
         let images: [ImageRow] = [
