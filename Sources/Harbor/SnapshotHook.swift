@@ -329,8 +329,9 @@ enum SnapshotSampleData {
 /// - Live mode (`HARBOR_SNAPSHOT_DIR` only): sizes the main window to 1280x800 and 1440x900 in light and dark
 ///   appearances, waits for the first live refresh, writes the four PNGs, and exits.
 /// - Sample mode (`HARBOR_SNAPSHOT_DIR` + `HARBOR_SNAPSHOT_SAMPLE=1`): runs zero `container` commands, renders
-///   populated overview (fault strip + columns) and active trace states at 1440x900 in dark and light, writes
-///   `switchboard-sample-overview-{dark,light}.png` and `switchboard-sample-trace-{dark,light}.png`, and exits.
+///   populated overview (fault strip + columns) at 1440x900 and 1280x800 plus active trace at 1440x900 in dark and
+///   light, writes `switchboard-sample-overview-{dark,light}.png`, `switchboard-sample-trace-{dark,light}.png`, and
+///   `switchboard-sample-overview-1280x800-{dark,light}.png`, and exits.
 private struct SnapshotHookModifier: ViewModifier {
     let store: Store
     @ViewState<Bool> private var started = false
@@ -392,6 +393,8 @@ private struct SnapshotHookModifier: ViewModifier {
         store.deckHeight = .std
         await capture(window: window, width: 1440, height: 900, appearance: .darkAqua, to: dirURL.appendingPathComponent("switchboard-sample-overview-dark.png"))
         await capture(window: window, width: 1440, height: 900, appearance: .aqua, to: dirURL.appendingPathComponent("switchboard-sample-overview-light.png"))
+        await capture(window: window, width: 1280, height: 800, appearance: .darkAqua, to: dirURL.appendingPathComponent("switchboard-sample-overview-1280x800-dark.png"))
+        await capture(window: window, width: 1280, height: 800, appearance: .aqua, to: dirURL.appendingPathComponent("switchboard-sample-overview-1280x800-light.png"))
 
         // State 2: Active Signal Trace on postgres (trace bar + backend network, pgdata volume, postgres:17 image highlighted).
         store.focus(.container("postgres"), subTab: .logsExec, forceTrace: true)

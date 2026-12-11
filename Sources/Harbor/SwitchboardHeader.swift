@@ -59,7 +59,7 @@ struct SwitchboardHeader: View {
                 }
             } label: {
                 HStack(spacing: 5) {
-                    SBStatusGlyph(status: .bad, size: 8.5)
+                    SBStatusGlyph(status: .bad, size: 8.5, decorative: true)
                     Text("\(faults.count) \(faults.count == 1 ? "fault" : "faults") · \(store.runningContainersCount)/\(store.containers.count) up")
                         .font(SBFont.monoSmallMedium)
                 }
@@ -69,7 +69,7 @@ struct SwitchboardHeader: View {
             .accessibilityIdentifier("header.faultBadge")
         } else {
             HStack(spacing: 5) {
-                SBStatusGlyph(status: store.engine.isRunning ? .ok : .idle, size: 8)
+                SBStatusGlyph(status: store.engine.isRunning ? .ok : .idle, size: 8, decorative: true)
                 Text(store.engine.isRunning
                      ? "Healthy · \(store.runningContainersCount)/\(store.containers.count) up"
                      : "Connecting…")
@@ -888,7 +888,7 @@ struct FaultStripView: View {
         if !faults.isEmpty {
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
-                    SBStatusGlyph(status: .bad, size: 9)
+                    SBStatusGlyph(status: .bad, size: 9, decorative: true)
                     Text("ATTENTION")
                         .font(SBFont.sectionTitle)
                         .foregroundStyle(Color.sbBad)

@@ -1633,7 +1633,7 @@ struct SeamTraceBar: View {
 
     private func statusLegendItem(_ kind: SBStatusKind, _ label: String) -> some View {
         HStack(spacing: 3) {
-            SBStatusGlyph(status: kind, size: 8)
+            SBStatusGlyph(status: kind, size: 8, decorative: true)
             Text(label)
                 .font(SBFont.monoSmall)
                 .foregroundStyle(Color.sbInk2)

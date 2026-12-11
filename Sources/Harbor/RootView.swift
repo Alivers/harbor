@@ -272,7 +272,7 @@ private struct SwitchboardConfirmOverlay: View {
 
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
-                    SBStatusGlyph(status: request.destructive ? .bad : .warn, size: 12)
+                    SBStatusGlyph(status: request.destructive ? .bad : .warn, size: 12, decorative: true)
                         .padding(.top, 3)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(request.title)

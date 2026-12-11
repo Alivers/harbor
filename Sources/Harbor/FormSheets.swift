@@ -15,7 +15,7 @@ struct SheetFooter: View {
         HStack(spacing: 10) {
             if showProblem, let problem {
                 HStack(spacing: 6) {
-                    SBStatusGlyph(status: .warn, size: 9)
+                    SBStatusGlyph(status: .warn, size: 9, decorative: true)
                     Text(problem)
                         .font(SBFont.secondary)
                         .foregroundStyle(Color.sbWarn)

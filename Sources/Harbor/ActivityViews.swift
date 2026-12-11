@@ -6,9 +6,9 @@ struct JobStatusIcon: View {
     var body: some View {
         switch status {
         case .running: ProgressView().controlSize(.small)
-        case .succeeded: SBStatusGlyph(status: .ok, size: 9)
-        case .failed: SBStatusGlyph(status: .bad, size: 9)
-        case .canceled: SBStatusGlyph(status: .idle, size: 9)
+        case .succeeded: SBStatusGlyph(status: .ok, size: 9, decorative: true)
+        case .failed: SBStatusGlyph(status: .bad, size: 9, decorative: true)
+        case .canceled: SBStatusGlyph(status: .idle, size: 9, decorative: true)
         }
     }
 }

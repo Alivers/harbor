@@ -233,7 +233,7 @@ private struct ResourceDeckContent: View {
 
             if status != .none {
                 HStack(spacing: 4) {
-                    SBStatusGlyph(status: status, size: 8.5)
+                    SBStatusGlyph(status: status, size: 8.5, decorative: true)
                     Text(stateLabel)
                         .font(SBFont.secondaryMedium)
                         .foregroundStyle(stateColor(for: status))
@@ -1415,7 +1415,13 @@ private struct ChangesDeckContent: View {
                 .font(SBFont.monoSmall)
                 .foregroundStyle(Color.sbInk2)
                 .frame(width: 40, alignment: .leading)
-            SBStatusGlyph(status: ev.tone, size: 8.5)
+            let toneLabel: String = switch ev.tone {
+            case .ok: "Succeeded"
+            case .bad: "Failed"
+            case .warn: "Warning"
+            case .idle, .none: "Info"
+            }
+            SBStatusGlyph(status: ev.tone, size: 8.5, label: toneLabel)
             if ev.isNew {
                 Text("NEW")
                     .font(SBFont.monoSmallMedium)

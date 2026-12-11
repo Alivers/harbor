@@ -227,7 +227,7 @@ struct NativeOperationSheet: View {
 
             if let validation {
                 HStack(spacing: 6) {
-                    SBStatusGlyph(status: .warn, size: 9)
+                    SBStatusGlyph(status: .warn, size: 9, decorative: true)
                     Text(validation).font(SBFont.body).foregroundStyle(Color.sbWarn)
                 }
             }
@@ -257,12 +257,12 @@ struct NativeOperationSheet: View {
             ProgressView().controlSize(.small)
         case .verified:
             HStack(spacing: 4) {
-                SBStatusGlyph(status: .ok, size: 8)
+                SBStatusGlyph(status: .ok, size: 8, decorative: true)
                 Text("Help verified").font(SBFont.secondaryMedium).foregroundStyle(Color.sbOk)
             }
         case .unavailable:
             HStack(spacing: 6) {
-                SBStatusGlyph(status: .warn, size: 8)
+                SBStatusGlyph(status: .warn, size: 8, decorative: true)
                 Text("Not available in this CLI").font(SBFont.secondaryMedium).foregroundStyle(Color.sbWarn)
                 Button("Retry") { Task { await loadHelp() } }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))

@@ -27,7 +27,7 @@ extension Color {
     static let sbInk2 = Color(light: 0x4A4A52, dark: 0xB2B2B9)
 
     // MARK: Signal Orange Accent (primary actions, active trace, exec prompt)
-    static let sbAccent = Color(light: 0xAD4300, dark: 0xFF885E)
+    static let sbAccent = Color(light: 0x9E3B00, dark: 0xFF885E)
     static let sbFill = Color(light: 0xC2470A, dark: 0xFF6A3D)
     static let sbOnFill = Color(light: 0xFFFFFF, dark: 0x140702)
     static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.13)
@@ -107,30 +107,48 @@ enum SBStatusKind: Equatable {
 struct SBStatusGlyph: View {
     let status: SBStatusKind
     var size: CGFloat = 8.5
+    var label: String? = nil
+    var decorative: Bool = false
+
+    private var accessibilityText: String {
+        if let label { return label }
+        switch status {
+        case .ok: return "Running"
+        case .idle: return "Stopped"
+        case .bad: return "Fault"
+        case .warn: return "Degraded"
+        case .none: return ""
+        }
+    }
 
     var body: some View {
-        switch status {
-        case .ok:
-            Circle()
-                .fill(Color.sbOk)
-                .frame(width: size * 0.78, height: size * 0.78)
-                .frame(width: size, height: size)
-        case .idle:
-            Circle()
-                .stroke(Color.sbInk2, lineWidth: 1.5)
-                .frame(width: size * 0.72, height: size * 0.72)
-                .frame(width: size, height: size)
-        case .bad:
-            TriangleShape()
-                .fill(Color.sbBad)
-                .frame(width: size, height: size)
-        case .warn:
-            DiamondShape()
-                .fill(Color.sbWarn)
-                .frame(width: size, height: size)
-        case .none:
-            EmptyView()
+        Group {
+            switch status {
+            case .ok:
+                Circle()
+                    .fill(Color.sbOk)
+                    .frame(width: size * 0.78, height: size * 0.78)
+                    .frame(width: size, height: size)
+            case .idle:
+                Circle()
+                    .stroke(Color.sbInk2, lineWidth: 1.5)
+                    .frame(width: size * 0.72, height: size * 0.72)
+                    .frame(width: size, height: size)
+            case .bad:
+                TriangleShape()
+                    .fill(Color.sbBad)
+                    .frame(width: size, height: size)
+            case .warn:
+                DiamondShape()
+                    .fill(Color.sbWarn)
+                    .frame(width: size, height: size)
+            case .none:
+                EmptyView()
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHidden(decorative || status == .none)
     }
 }
 
@@ -160,7 +178,7 @@ private struct DiamondShape: Shape {
 // MARK: - Kind Stroke Icons (Exact 12 pt Monochrome Silhouettes)
 
 enum SBIconKind {
-    case container, port, network, volume, image, cluster, node, machine, builder, engine, dns, registry
+    case container, network, volume, image, cluster, node, machine, builder, engine, dns, registry
 }
 
 struct SBIcon: View {
@@ -172,6 +190,7 @@ struct SBIcon: View {
         SBIconShape(kind: kind)
             .stroke(color, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -190,11 +209,6 @@ private struct SBIconShape: Shape {
             p.addLine(to: pt(8, 14.2)); p.addLine(to: pt(2.6, 11.2)); p.addLine(to: pt(2.6, 4.8)); p.closeSubpath()
             p.move(to: pt(8, 8)); p.addLine(to: pt(8, 14.2))
             p.move(to: pt(13.4, 4.8)); p.addLine(to: pt(8, 8)); p.addLine(to: pt(2.6, 4.8))
-        case .port:
-            // Arrow entering socket
-            p.move(to: pt(2, 8)); p.addLine(to: pt(10, 8))
-            p.move(to: pt(7.2, 5.2)); p.addLine(to: pt(10, 8)); p.addLine(to: pt(7.2, 10.8))
-            p.move(to: pt(11, 3.5)); p.addLine(to: pt(13.5, 3.5)); p.addLine(to: pt(13.5, 12.5)); p.addLine(to: pt(11, 12.5))
         case .network:
             // Bus line with 3 vertical taps
             p.move(to: pt(1.5, 9.5)); p.addLine(to: pt(14.5, 9.5))
@@ -487,7 +501,7 @@ struct SBRelationTag: View {
     }
 }
 
-enum SBMicroChipKind { case plain, volume, image, dns, warning }
+enum SBMicroChipKind { case plain, volume, image, dns }
 
 struct SBMicroChip<Label: View>: View {
     var kind: SBMicroChipKind = .plain
@@ -499,7 +513,7 @@ struct SBMicroChip<Label: View>: View {
         Button(action: action) {
             label()
                 .font(SBFont.monoSmall)
-                .foregroundStyle(kind == .warning ? Color.sbBad : (hovering ? Color.sbInk : Color.sbInk2))
+                .foregroundStyle(hovering ? Color.sbInk : Color.sbInk2)
                 .padding(.horizontal, kind == .volume ? 7 : 6)
                 .frame(height: 20)
                 .background(chipBackground)
@@ -523,8 +537,6 @@ struct SBMicroChip<Label: View>: View {
                     .offset(x: 2, y: 2)
                 RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.sbWell)
             }
-        case .warning:
-            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.sbBadSoft)
         case .dns, .plain:
             RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.sbWell)
         }
@@ -532,7 +544,7 @@ struct SBMicroChip<Label: View>: View {
 
     @ViewBuilder
     private var chipOverlay: some View {
-        let strokeColor: Color = kind == .warning ? .sbBadLine : (hovering ? .sbInk : .sbWire)
+        let strokeColor: Color = hovering ? .sbInk : .sbWire
         switch kind {
         case .volume:
             Capsule().strokeBorder(strokeColor, lineWidth: 1)
@@ -541,7 +553,7 @@ struct SBMicroChip<Label: View>: View {
                 .strokeBorder(strokeColor, style: StrokeStyle(lineWidth: 1, dash: [1.5, 2]))
         case .image:
             RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(strokeColor, lineWidth: 1)
-        case .warning, .plain:
+        case .plain:
             RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(strokeColor, lineWidth: 1)
         }
     }
@@ -760,6 +772,7 @@ struct SBShapeSwatch: View {
         HStack(spacing: 4) {
             swatch
                 .frame(width: 15, height: 10)
+                .accessibilityHidden(true)
             Text(kind.rawValue)
                 .font(SBFont.secondary)
                 .foregroundStyle(Color.sbInk2)

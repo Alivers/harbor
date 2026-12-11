@@ -252,7 +252,7 @@ struct EngineModalView: View {
 
                 if let old = store.unsupportedVersion {
                     HStack(alignment: .top, spacing: 10) {
-                        SBStatusGlyph(status: .warn, size: 10).padding(.top, 3)
+                        SBStatusGlyph(status: .warn, size: 10, decorative: true).padding(.top, 3)
                         Text("Harbor needs Apple Container \(ReleaseVersion.minimumSupported) or later, and this Mac has \(old). Update Apple Container to use every 1.7.1 feature.")
                             .font(SBFont.body)
                             .foregroundStyle(Color.sbWarn)
@@ -573,7 +573,7 @@ private struct PathField: View {
             Button("Choose…") { chooseExecutable() }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             HStack(spacing: 4) {
-                SBStatusGlyph(status: found ? .ok : .warn, size: 8)
+                SBStatusGlyph(status: found ? .ok : .warn, size: 8, decorative: true)
                 Text(found ? "Found" : "Missing")
                     .font(SBFont.monoSmallMedium)
                     .foregroundStyle(found ? Color.sbOk : Color.sbWarn)
