@@ -1289,10 +1289,12 @@ enum Preference {
             let resolvedCtx = (ctx as NSString).expandingTildeInPath
             var opts = BuildOptions(context: resolvedCtx)
             opts.tags = [tag]
-            if opts.problem == nil {
+            // A relative context such as `.` would resolve against the app's own working directory (usually `/`), not a
+            // project folder, so only an absolute folder builds directly; anything else opens the Build form.
+            if resolvedCtx.hasPrefix("/"), opts.problem == nil {
                 try? build(opts)
             } else {
-                buildDraftTag = tag; buildDraftContext = resolvedCtx
+                buildDraftTag = tag; buildDraftContext = resolvedCtx.hasPrefix("/") ? resolvedCtx : ""
                 openCreate(mode: .build)
             }
         case .startContainer(let id):

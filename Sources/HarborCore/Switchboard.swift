@@ -178,8 +178,10 @@ public struct VolumeRecord: Identifiable, Hashable, Sendable {
         guard let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] else {
             throw HarborError.message("Unrecognized volume list JSON.")
         }
-        return rows.compactMap { row -> VolumeRecord? in
-            guard let name = (row["name"] as? String) ?? (row["id"] as? String) else { return nil }
+        return rows.compactMap { outer -> VolumeRecord? in
+            // Apple Container 1.7.1 prints `{"id": …, "configuration": {name, driver, format, source, sizeInBytes, …}}`.
+            let row = outer["configuration"] as? [String: Any] ?? outer
+            guard let name = (row["name"] as? String) ?? (outer["id"] as? String) else { return nil }
             let driver = (row["driver"] as? String) ?? (row["format"] as? String) ?? "local"
             let source = (row["source"] as? String) ?? ""
             let size = (row["sizeInBytes"] as? NSNumber)?.int64Value ?? (row["size"] as? NSNumber)?.int64Value
@@ -244,22 +246,26 @@ public struct MachineRecord: Identifiable, Hashable, Sendable {
             throw HarborError.message("Unrecognized machine list JSON.")
         }
         return rows.compactMap { row -> MachineRecord? in
+            // Apple Container 1.7.1 prints a flat object: `{"id", "status": "running", "default", "ipAddress",
+            // "cpus", "memory" (bytes), "diskSize" (bytes), "createdDate"}`. Nested shapes are read as a fallback.
             let config = row["configuration"] as? [String: Any] ?? row
-            let status = row["status"] as? [String: Any] ?? row
-            guard let name = (row["name"] as? String) ?? (config["name"] as? String) ?? (row["id"] as? String) else { return nil }
-            let state = (status["state"] as? String) ?? (row["state"] as? String) ?? "stopped"
+            let status = row["status"] as? [String: Any] ?? [:]
+            guard let name = (row["id"] as? String) ?? (row["name"] as? String) ?? (config["name"] as? String) else { return nil }
+            let state = (row["status"] as? String) ?? (status["state"] as? String) ?? (row["state"] as? String) ?? "stopped"
             let resources = config["resources"] as? [String: Any] ?? [:]
             let cpusNum = (resources["cpus"] as? NSNumber) ?? (row["cpus"] as? NSNumber)
             let cpus = cpusNum?.stringValue ?? (row["cpus"] as? String ?? "")
             let memBytes = (resources["memoryInBytes"] as? NSNumber)?.int64Value ?? (row["memoryInBytes"] as? NSNumber)?.int64Value
+                ?? (row["memory"] as? NSNumber)?.int64Value
             let memory = memBytes.map(SystemDiskUsage.formatCompact) ?? (row["memory"] as? String ?? "")
-            let diskBytes = (row["diskInBytes"] as? NSNumber)?.int64Value
+            let diskBytes = (row["diskSize"] as? NSNumber)?.int64Value ?? (row["diskInBytes"] as? NSNumber)?.int64Value
             let disk = diskBytes.map(SystemDiskUsage.formatCompact) ?? (row["disk"] as? String ?? "")
             let networks = status["networks"] as? [[String: Any]] ?? []
-            let ip = (networks.compactMap { $0["ipv4Address"] as? String }.first.map(NativeParser.address))
+            let ip = (row["ipAddress"] as? String).map(NativeParser.address)
+                ?? networks.compactMap { $0["ipv4Address"] as? String }.first.map(NativeParser.address)
                 ?? (row["ip"] as? String ?? "")
             let isDefault = (row["default"] as? Bool) ?? (row["isDefault"] as? Bool) ?? false
-            let created = (config["creationDate"] as? String) ?? (row["created"] as? String) ?? ""
+            let created = (row["createdDate"] as? String) ?? (config["creationDate"] as? String) ?? (row["created"] as? String) ?? ""
             return MachineRecord(name: name, state: state, ip: ip, cpus: cpus, memory: memory, disk: disk, isDefault: isDefault, created: created)
         }
     }
@@ -373,12 +379,14 @@ public struct RegistryRecord: Identifiable, Hashable, Sendable {
             throw HarborError.message("Unrecognized registry list JSON.")
         }
         return rows.compactMap { row -> RegistryRecord? in
-            guard let host = (row["hostname"] as? String) ?? (row["server"] as? String) ?? (row["host"] as? String) else { return nil }
+            // Apple Container 1.7.1 prints `{"id", "name", "username", "creationDate", "modificationDate", "labels"}`.
+            guard let host = (row["name"] as? String) ?? (row["hostname"] as? String) ?? (row["server"] as? String)
+                ?? (row["host"] as? String) ?? (row["id"] as? String) else { return nil }
             return RegistryRecord(
                 hostname: host,
                 username: row["username"] as? String ?? "",
-                modified: row["modified"] as? String ?? "",
-                created: row["created"] as? String ?? ""
+                modified: (row["modificationDate"] as? String) ?? (row["modified"] as? String) ?? "",
+                created: (row["creationDate"] as? String) ?? (row["created"] as? String) ?? ""
             )
         }
     }
@@ -981,13 +989,14 @@ public enum SwitchboardCommandParser {
         let verb = first.lowercased()
         let rest = Array(tokens.dropFirst())
 
-        func findClusterNode(_ token: String) -> (cluster: String, node: String)? {
+        func findClusterNode(_ token: String, allowPartial: Bool = true) -> (cluster: String, node: String)? {
             let low = token.lowercased()
             for clu in context.clusters {
                 if let exact = clu.nodes.first(where: { $0.name.lowercased() == low }) {
                     return (clu.name, exact.name)
                 }
             }
+            guard allowPartial else { return nil }
             for clu in context.clusters {
                 if let partial = clu.nodes.first(where: { $0.name.lowercased().contains(low) }) {
                     return (clu.name, partial.name)
@@ -1008,10 +1017,10 @@ public enum SwitchboardCommandParser {
                 ?? context.machines.first { $0.name.lowercased().contains(low) }
         }
 
-        // Guard raw `container start/stop/kill/delete <clusterNode>` too!
+        // Guard raw `container start/stop/kill/delete <clusterNode>` too. Raw commands name containers exactly, so only an
+        // exact node name is refused; a substring match would block legitimate commands on ordinary containers.
         if startsWithContainer && ["start", "stop", "kill", "delete", "rm"].contains(verb),
-           let targetTok = rest.last(where: { !$0.hasPrefix("-") }),
-           let nodeHit = findClusterNode(targetTok) {
+           let nodeHit = rest.filter({ !$0.hasPrefix("-") }).lazy.compactMap({ findClusterNode($0, allowPartial: false) }).first {
             return Parsed(
                 title: "Cluster nodes cannot \(verb) in 1.7.1 — inspect logs instead",
                 cliPreview: "container logs -f \(Command.quote(nodeHit.node))",
@@ -1025,7 +1034,8 @@ public enum SwitchboardCommandParser {
         if verb == "run", !rest.isEmpty {
             if !rest[0].hasPrefix("-") && ImageReference.isValid(rest[0]) {
                 let rawImg = rest[0]
-                let img = rawImg.contains(":") || rawImg.contains("@") ? rawImg : rawImg + ":alpine"
+                // An untagged reference stays untagged: the CLI resolves it to `latest`, as `container run` would.
+                let img = rawImg
                 var port: String?
                 var explicitName: String?
                 var i = 1
@@ -1139,8 +1149,10 @@ public enum SwitchboardCommandParser {
         // `start` / `stop` / `restart`
         if ["start", "stop", "restart"].contains(verb), let targetTok = rest.first(where: { !$0.hasPrefix("-") }) {
             let low = targetTok.lowercased()
-            // Cluster nodes MUST refuse lifecycle commands in 1.7.1.
-            if let node = findClusterNode(targetTok) {
+            // Cluster nodes MUST refuse lifecycle commands in 1.7.1. An exact node name wins; a partial node match only
+            // applies when no container has exactly that name, so `stop web` still stops a container named `web`.
+            let exactContainer = context.containers.contains { $0.name.lowercased() == low || $0.id.lowercased() == low }
+            if let node = findClusterNode(targetTok, allowPartial: !exactContainer) {
                 return Parsed(
                     title: "Cluster nodes cannot \(verb) in 1.7.1 — inspect logs instead",
                     cliPreview: "container logs -f \(Command.quote(node.node))",

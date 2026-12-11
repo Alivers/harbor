@@ -188,7 +188,7 @@ enum SnapshotSampleData {
                 created: now.addingTimeInterval(-86_400 * 3),
                 state: .degraded,
                 nodes: [
-                    .init(name: "cluster-dev-control-plane", roles: ["control-plane"], state: "running", addresses: ["192.168.66.10"], ports: ["6443"]),
+                    .init(name: "cluster-dev", roles: ["control-plane"], state: "running", addresses: ["192.168.66.10"], ports: ["6443"]),
                     .init(name: "cluster-dev-worker-1", roles: ["worker"], state: "running", addresses: ["192.168.66.11"]),
                     .init(name: "cluster-dev-worker-2", roles: ["worker"], state: "stopped", addresses: ["192.168.66.12"])
                 ]
@@ -196,7 +196,7 @@ enum SnapshotSampleData {
         ]
 
         let clusterNodeSpecs: [String: String] = [
-            "cluster-dev-control-plane": "4 CPU · 4 GB",
+            "cluster-dev": "4 CPU · 4 GB",
             "cluster-dev-worker-1": "2 CPU · 2 GB",
             "cluster-dev-worker-2": "2 CPU · 2 GB"
         ]

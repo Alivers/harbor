@@ -471,8 +471,8 @@ private struct ContainerRowCard: View {
             return container.state.lowercased()
         }()
         let metricText: String = {
+            // A faulted row already shows its state in place of the address, so the metric keeps the resources.
             if let live = store.liveMetrics[container.id], container.running { return live.compactLabel }
-            if bad { return container.state }
             let parts = container.status.components(separatedBy: " · ")
             return parts.prefix(2).joined(separator: " · ")
         }()
@@ -890,6 +890,10 @@ private struct ClusterNodeRow: View {
         let showSecondary = hovering || rowFocused || vis.isSelected
         let spec = store.clusterNodeSpecs[node.name]
         let meta = [spec ?? "", node.addresses.first ?? "", node.state].filter { !$0.isEmpty }.joined(separator: " · ")
+        // Nodes sit inside their cluster's card, so workers drop the repeated `<cluster>-` prefix (`worker-1`) instead
+        // of being cut mid-name; the full name stays in the tooltip, the trace bar and every command.
+        let prefix = clusterName + "-"
+        let shortName = node.name.count > prefix.count && node.name.hasPrefix(prefix) ? String(node.name.dropFirst(prefix.count)) : node.name
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -899,11 +903,13 @@ private struct ClusterNodeRow: View {
                     HStack(spacing: 5) {
                         SBIcon(kind: .node, size: 12, color: faulted ? .sbBad : .sbInk2)
                         SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
-                        Text(node.name)
+                        Text(shortName)
                             .font(SBFont.rowName)
                             .foregroundStyle(Color.sbInk)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .layoutPriority(1)
+                            .help(node.name)
                         SBTag(text: node.isControlPlane ? "CP" : "WK")
                         Spacer(minLength: 4)
                     }

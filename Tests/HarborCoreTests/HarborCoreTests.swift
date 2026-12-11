@@ -613,6 +613,17 @@ final class HarborCoreTests {
         let machines = MachineRecord.parseTable("NAME    CREATED  IP             CPUS  MEMORY  DISK  STATE    DEFAULT\narm-ci  1d ago   192.168.64.20  4     4G      32G   running  true\n")
         XCTAssertEqual(machines.count, 1); XCTAssertTrue(machines[0].running); XCTAssertTrue(machines[0].isDefault)
 
+        // Shapes printed by Apple Container 1.7.1 (`VolumeResource`, `PrintableMachine`, `RegistryResource`).
+        let realVols = try VolumeRecord.parseJSON(#"[{"id":"pgdata","configuration":{"name":"pgdata","driver":"local","format":"ext4","source":"/vols/pgdata/volume.img","sizeInBytes":1300000000,"labels":{},"options":{}}}]"#)
+        XCTAssertEqual(realVols.first?.name, "pgdata"); XCTAssertEqual(realVols.first?.sizeLabel, "1.3G")
+        XCTAssertEqual(realVols.first?.source, "/vols/pgdata/volume.img")
+        let realVMs = try MachineRecord.parseJSON(#"[{"id":"arm-ci","status":"running","default":true,"ipAddress":"192.168.64.20/24","cpus":4,"memory":4294967296,"diskSize":34359738368,"createdDate":"2026-12-10T08:00:00Z"}]"#)
+        XCTAssertEqual(realVMs.first?.name, "arm-ci"); XCTAssertEqual(realVMs.first?.running, true)
+        XCTAssertEqual(realVMs.first?.ip, "192.168.64.20"); XCTAssertEqual(realVMs.first?.memory, "4.3G")
+        XCTAssertEqual(realVMs.first?.isDefault, true)
+        let realRegs = try RegistryRecord.parseJSON(#"[{"id":"ghcr.io","name":"ghcr.io","username":"aliver","creationDate":"2026-12-01T00:00:00Z","modificationDate":"2026-12-01T00:00:00Z","labels":{}}]"#)
+        XCTAssertEqual(realRegs.first?.hostname, "ghcr.io"); XCTAssertEqual(realRegs.first?.username, "aliver")
+
         let regs = RegistryRecord.parseTable("HOSTNAME  USERNAME  MODIFIED  CREATED\nghcr.io   aliver    today     today\n")
         XCTAssertEqual(regs.first?.hostname, "ghcr.io")
 
@@ -687,7 +698,7 @@ final class HarborCoreTests {
         let ctx = SwitchboardCommandParser.Context(containers: [web], clusters: [cluster], machines: [MachineRecord(name: "arm-ci", state: "running")])
 
         let runParsed = try XCTUnwrap(SwitchboardCommandParser.parse("run nginx on 8089", context: ctx))
-        XCTAssertEqual(runParsed.cliPreview, "container run --detach --name nginx-8089 --network default --publish 8089:80 nginx:alpine")
+        XCTAssertEqual(runParsed.cliPreview, "container run --detach --name nginx-8089 --network default --publish 8089:80 nginx")
 
         let logsParsed = try XCTUnwrap(SwitchboardCommandParser.parse("logs web-api", context: ctx))
         XCTAssertEqual(logsParsed.action, .openLogs(.container("web-api")))
@@ -714,6 +725,18 @@ final class HarborCoreTests {
                 XCTFail("Expected blocked cluster node lifecycle for: \(phrase)")
             }
         }
+
+        // Raw CLI commands only refuse exact node names; a container whose name is part of a node name is not blocked.
+        let rawStop = try XCTUnwrap(SwitchboardCommandParser.parse("container stop dev", context: SwitchboardCommandParser.Context(containers: [web], clusters: [cluster])))
+        XCTAssertTrue(rawStop.isWarning)
+        let looseCtx = SwitchboardCommandParser.Context(
+            containers: [ContainerRow(id: "worker", name: "worker", image: "web:dev", state: "running", status: "", ports: "")],
+            clusters: [cluster]
+        )
+        let stopWorker = try XCTUnwrap(SwitchboardCommandParser.parse("stop worker", context: looseCtx))
+        XCTAssertEqual(stopWorker.action, .stopContainer(id: "worker"))
+        let rawStopWorker = try XCTUnwrap(SwitchboardCommandParser.parse("container stop worker", context: looseCtx))
+        XCTAssertEqual(rawStopWorker.action, .stopContainer(id: "worker"))
 
         // Literal quoting preserved with no shell evaluation.
         let rawRun = try XCTUnwrap(SwitchboardCommandParser.parse("run --env 'TOKEN=$(rm -rf /)' alpine", context: ctx))
