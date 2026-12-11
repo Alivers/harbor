@@ -26,7 +26,14 @@ body{margin:0}
 .s.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--border)}
 .s:disabled{opacity:.4;cursor:default}
 .chip{position:absolute;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px 0 8px;box-sizing:border-box;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;white-space:nowrap;transition:border-color .16s,box-shadow .16s,opacity .2s}
-.chip:hover{border-color:var(--ink2);box-shadow:0 2px 10px var(--shadow)}
+.chip:hover{border-color:var(--ink2)}
+.chip.k-v{border-radius:999px;padding:0 11px 0 9px}
+.chip.k-i{border-radius:3px}
+.chip.k-n,.chip.k-m,.chip.k-e{border-radius:2px;padding-left:10px}
+.chip.k-s{padding:0 6px}
+.hostbar{position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:0 2px 2px 0;background:var(--ink2)}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink2);white-space:nowrap}
+.lgs{display:inline-block;width:15px;height:9px;box-sizing:border-box;border:1px solid var(--ink2);flex:none}
 .chipgrp{position:absolute;display:inline-flex;align-items:center;height:30px;box-sizing:border-box;border-radius:7px;border:1px solid var(--border);background:var(--well);color:var(--ink);white-space:nowrap;overflow:hidden;transition:border-color .16s,box-shadow .16s,opacity .2s}
 .chipgrp:hover{border-color:var(--accent);box-shadow:0 2px 10px var(--shadow)}
 .chipseg{display:inline-flex;align-items:center;gap:5px;height:100%;padding:0 7px;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
@@ -136,9 +143,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <div class="world" style="position:absolute;left:0;top:0;width:1620px;height:940px;transform-origin:0 0;transform:{{transform}};background-image:radial-gradient(var(--grid) 1px, transparent 1.2px);background-size:20px 20px">
 
 <sc-for list="{{zones}}" as="z" hint-placeholder-count="6">
-<div style="position:absolute;left:{{z.x}}px;top:{{z.y}}px;width:{{z.w}}px;height:{{z.h}}px;box-sizing:border-box;border-radius:12px;border:1px dashed {{z.edge}};background:{{z.fill}};opacity:{{z.opacity}}"></div>
+<div style="position:absolute;left:{{z.x}}px;top:{{z.y}}px;width:{{z.w}}px;height:{{z.h}}px;box-sizing:border-box;border-radius:12px;border:1px {{z.bstyle}} {{z.edge}};background:{{z.fill}};opacity:{{z.opacity}}"></div>
 <div style="position:absolute;left:{{z.lx}}px;top:{{z.ly}}px;display:flex;align-items:center;gap:8px;height:20px">
 <button type="button" onClick="{{z.focus}}" style="display:flex;align-items:center;gap:8px;height:20px;padding:0 4px;border:0;background:transparent;cursor:pointer;font:inherit;color:var(--ink2)">
+<sc-if value="{{z.net}}" hint-placeholder-val="{{true}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{z.labelColor}};flex:none;margin-right:-3px" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 9.5H14.5 M4 9.5V13 M8 9.5V13 M12 9.5V13 M8 3V9.5"></path><circle cx="8" cy="3" r="1.4"></circle></svg></sc-if>
 <span style="font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:{{z.labelColor}}">{{z.title}}</span>
 <span class="m" style="font-size:10px;color:{{z.metaColor}}">{{z.meta}}</span>
 </button>
@@ -177,7 +185,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 </sc-for>
 
 <sc-for list="{{otherNodes}}" as="n" hint-placeholder-count="22">
-<button type="button" class="chip" onClick="{{n.open}}" aria-label="{{n.aria}}" style="left:{{n.x}}px;top:{{n.y}}px;border-color:{{n.edge}};background:{{n.bg}};box-shadow:{{n.ring}};opacity:{{n.opacity}}">
+<button type="button" class="{{n.cls}}" onClick="{{n.open}}" aria-label="{{n.aria}}" style="left:{{n.x}}px;top:{{n.y}}px;border-color:{{n.edge}};background:{{n.bg}};box-shadow:{{n.ring}};opacity:{{n.opacity}}">
+<sc-if value="{{n.isHost}}" hint-placeholder-val="{{false}}"><span class="hostbar" aria-hidden="true"></span></sc-if>
 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{n.iconColor}};flex:none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{n.icon}}"></path></svg>
 <sc-if value="{{n.hasDot}}" hint-placeholder-val="{{true}}">
 <span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:{{n.dot}};flex:none"></span>
@@ -484,6 +493,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <button type="button" class="b" onClick="{{zoomIn}}" aria-label="Zoom in" style="height:22px;width:24px;padding:0;justify-content:center;border:0">+</button>
 <button type="button" class="b" onClick="{{goOverview}}" style="height:22px;padding:0 7px;font-size:10.5px;border:0;border-left:1px solid var(--divider);border-radius:0 5px 5px 0">Fit ⌘0</button>
 </div>
+<div role="note" aria-label="Legend" style="position:absolute;left:346px;bottom:12px;display:flex;align-items:center;gap:12px;height:28px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);z-index:2">
+<span class="lg"><span class="lgs" style="border-radius:3px;background:var(--surface)"></span>Container</span>
+<span class="lg"><span class="lgs" style="border-radius:999px;background:var(--well)"></span>Volume</span>
+<span class="lg"><span class="lgs" style="border-radius:2px;box-shadow:2px 2px 0 -1px var(--surface),2px 2px 0 0 var(--ink2)"></span>Image</span>
+<span class="lg"><span class="lgs" style="border-radius:1px;border-left-width:3px"></span>VM / node</span>
+<span class="lg"><span style="color:var(--accent);font-size:11px">↗</span>Port</span>
+<span class="lg"><svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true" style="flex:none"><rect x="0.5" y="0.5" width="21" height="9" rx="2.5" fill="none" style="stroke:var(--ink2)" stroke-dasharray="2.5 2"></rect><line x1="3" y1="6.5" x2="19" y2="6.5" style="stroke:var(--ink2)" stroke-width="1.6"></line></svg>Network</span>
+</div>
 </sc-if>
 
 <div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:7px;z-index:3">
@@ -502,8 +519,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"appearance":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
 const PAL = {
-  dark: '--canvas:#0E0E0F;--surface:#19191B;--well:#121213;--hover:#2A2A2E;--border:#303034;--divider:#26262A;--grid:rgba(255,255,255,0.06);--bus:#3C3C42;--wire:#5E5E66;--ink:#EDEDED;--ink2:#A8A8AD;--accent:#FF7A50;--fill:#FF6A3D;--onFill:#1A0A04;--accentSoft:rgba(255,122,80,0.14);--ok:#4ADE80;--warn:#FACC15;--bad:#F87171;--badSoft:rgba(248,113,113,0.12);--badLine:rgba(248,113,113,0.42);--idle:#6E6E74;--shadow:rgba(0,0,0,0.52);--zone:rgba(255,255,255,0.014)',
-  light: '--canvas:#F5F5F4;--surface:#FFFFFF;--well:#EFEFEE;--hover:#E7E7E5;--border:#DDDDDA;--divider:#E8E8E6;--grid:rgba(0,0,0,0.075);--bus:#C5C5C0;--wire:#9A9A95;--ink:#18181B;--ink2:#52525B;--accent:#B23A0A;--fill:#C2410C;--onFill:#FFFFFF;--accentSoft:rgba(178,58,10,0.10);--ok:#166534;--warn:#854D0E;--bad:#B91C1C;--badSoft:rgba(185,28,28,0.08);--badLine:rgba(185,28,28,0.34);--idle:#76767A;--shadow:rgba(0,0,0,0.11);--zone:rgba(0,0,0,0.012)'
+  dark: '--canvas:#0E0E0F;--surface:#19191B;--well:#121213;--hover:#2A2A2E;--border:#303034;--divider:#26262A;--grid:rgba(255,255,255,0.06);--bus:#3C3C42;--wire:#5E5E66;--ink:#EDEDED;--ink2:#A8A8AD;--accent:#FF7A50;--fill:#FF6A3D;--onFill:#1A0A04;--accentSoft:rgba(255,122,80,0.14);--ok:#4ADE80;--warn:#FACC15;--bad:#F87171;--badSoft:rgba(248,113,113,0.12);--badLine:rgba(248,113,113,0.42);--idle:#6E6E74;--shadow:rgba(0,0,0,0.52);--zone:rgba(255,255,255,0.014);--tray:rgba(255,255,255,0.028)',
+  light: '--canvas:#F5F5F4;--surface:#FFFFFF;--well:#EFEFEE;--hover:#E7E7E5;--border:#DDDDDA;--divider:#E8E8E6;--grid:rgba(0,0,0,0.075);--bus:#C5C5C0;--wire:#9A9A95;--ink:#18181B;--ink2:#52525B;--accent:#B23A0A;--fill:#C2410C;--onFill:#FFFFFF;--accentSoft:rgba(178,58,10,0.10);--ok:#166534;--warn:#854D0E;--bad:#B91C1C;--badSoft:rgba(185,28,28,0.08);--badLine:rgba(185,28,28,0.34);--idle:#76767A;--shadow:rgba(0,0,0,0.11);--zone:rgba(0,0,0,0.012);--tray:rgba(0,0,0,0.03)'
 };
 const ICONS = {
   c: 'M8 1.75L13.5 4.75V11.25L8 14.25L2.5 11.25V4.75L8 1.75Z M8 8V14.25 M13.5 4.75L8 8L2.5 4.75',
@@ -520,15 +537,15 @@ const ST = { ok: 'var(--ok)', bad: 'var(--bad)', warn: 'var(--warn)', idle: 'var
 const ZONES = [
   { id: 'system', title: 'Engine & builder', x: 36, y: 24, w: 944, h: 102 },
   { id: 'machines', title: 'Linux machines', x: 1008, y: 24, w: 576, h: 102 },
-  { id: 'default', title: 'default network', x: 36, y: 150, w: 944, h: 554, sub: '192.168.64.0/24' },
-  { id: 'backend', title: 'backend network', x: 1008, y: 150, w: 576, h: 356, sub: '192.168.65.0/24' },
-  { id: 'cluster', title: 'Kubernetes · cluster-dev', x: 1008, y: 530, w: 576, h: 382, sub: 'v1.32' },
-  { id: 'images', title: 'Images & unused storage', x: 36, y: 728, w: 944, h: 184 }
+  { id: 'default', net: true, title: 'default network', x: 36, y: 150, w: 944, h: 440, sub: '192.168.64.0/24' },
+  { id: 'backend', net: true, title: 'backend network', x: 1008, y: 150, w: 576, h: 356, sub: '192.168.65.0/24' },
+  { id: 'cluster', net: true, title: 'cluster-dev network · Kubernetes', x: 1008, y: 530, w: 576, h: 382, sub: 'v1.32' },
+  { id: 'images', title: 'Storage · images and volumes', x: 36, y: 614, w: 944, h: 298 }
 ];
 const BUSES = [
   { id: 'b-def', z: 'default', x1: 68, x2: 948, y: 446, lx: 760, ly: 438, label: 'default · 192.168.64.0/24' },
   { id: 'b-back', z: 'backend', x1: 1040, x2: 1552, y: 404, lx: 1362, ly: 396, label: 'backend · 192.168.65.0/24' },
-  { id: 'b-k8s', z: 'cluster', x1: 1068, x2: 1524, y: 718, lx: 1356, ly: 710, label: 'k8s mesh · shared store' }
+  { id: 'b-k8s', z: 'cluster', x1: 1068, x2: 1524, y: 718, lx: 1356, ly: 710, label: 'cluster-dev network · shared store' }
 ];
 const SEED_NODES = [
   { id: 'engine', z: 'system', k: 'e', name: 'engine', meta: '1.7.1', s: 'ok', state: 'running', x: 56, y: 66, ip: 'apiserver.sock', spark: '2,8 8,7 14,7 20,6 26,7 32,6',
@@ -577,10 +594,10 @@ const SEED_NODES = [
     stats: [['cpu', '0.00 cores'], ['memory', '0 B / 512 MiB'], ['exit code', '0 (clean)']],
     files: [['/data', 'dump.rdb']] },
 
-  { id: 'pgdata', z: 'default', k: 'v', name: 'pgdata', meta: '1.3G · rw', s: 'none', state: 'mounted', x: 332, y: 626, ip: '/var/lib/postgresql/data',
+  { id: 'pgdata', z: 'images', k: 'v', name: 'pgdata', meta: '1.3G · rw', s: 'none', state: 'mounted', x: 64, y: 760, ip: '/var/lib/postgresql/data',
     stats: [['driver', 'virtiofs'], ['size', '1.3 GiB'], ['mode', 'read-write'], ['attached', 'postgres']],
     files: [['/', 'PG_VERSION base/ global/ pg_wal/']] },
-  { id: 'cfg', z: 'default', k: 'v', name: 'app-config', meta: 'ro', s: 'none', state: 'mounted', x: 586, y: 626, ip: '/etc/app',
+  { id: 'cfg', z: 'images', k: 'v', name: 'app-config', meta: 'ro', s: 'none', state: 'mounted', x: 222, y: 760, ip: '/etc/app',
     stats: [['driver', 'virtiofs'], ['size', '24 KiB'], ['mode', 'read-only'], ['attached', 'web-api, worker']],
     files: [['/', 'config.yaml routes.json']] },
 
@@ -595,7 +612,7 @@ const SEED_NODES = [
     logs: [['13:45:40', 'connecting to redis://192.168.64.14:6379'], ['13:45:45', 'FATAL dial tcp: connection refused'], ['13:45:45', 'process exited with code 1 (backoff 40s)']],
     stats: [['restarts', '4 (backoff 40s)'], ['exit code', '1'], ['last up', '5s'], ['memory', '0 B']],
     files: [['/app', 'queued config.toml']] },
-  { id: 'ledger', z: 'backend', k: 'v', name: 'ledger-wal', meta: '420M · rw', s: 'none', state: 'mounted', x: 1046, y: 448, ip: '/var/lib/ledger',
+  { id: 'ledger', z: 'images', k: 'v', name: 'ledger-wal', meta: '420M · rw', s: 'none', state: 'mounted', x: 364, y: 760, ip: '/var/lib/ledger',
     stats: [['driver', 'virtiofs'], ['size', '420 MiB'], ['mode', 'read-write'], ['attached', 'billing']],
     files: [['/', 'wal.log checkpoint.dat']] },
 
@@ -616,25 +633,25 @@ const SEED_NODES = [
     stats: [['cpu', '0.00 / 4 cores'], ['memory', '184 MiB / 8 GiB'], ['pods', '0 scheduled'], ['role', 'worker']],
     files: [['/var/log', 'kubelet.log containerd.log']] },
 
-  { id: 'i1', z: 'images', k: 'i', name: 'web-api:dev', meta: '182M', s: 'none', state: 'in use', x: 64, y: 786, ip: 'sha256:8f41c9a2',
+  { id: 'i1', z: 'images', k: 'i', name: 'web-api:dev', meta: '182M', s: 'none', state: 'in use', x: 64, y: 676, ip: 'sha256:8f41c9a2',
     stats: [['size', '182 MiB'], ['arch', 'linux/arm64'], ['used by', 'web-api'], ['created', '14m ago']],
     files: [['layers', '6 layers (14 cached)']] },
-  { id: 'i2', z: 'images', k: 'i', name: 'postgres:17', meta: '438M', s: 'none', state: 'in use', x: 264, y: 786, ip: 'sha256:2d94e1b0',
+  { id: 'i2', z: 'images', k: 'i', name: 'postgres:17', meta: '438M', s: 'none', state: 'in use', x: 264, y: 676, ip: 'sha256:2d94e1b0',
     stats: [['size', '438 MiB'], ['arch', 'linux/arm64'], ['used by', 'postgres'], ['created', '6d ago']],
     files: [['layers', '14 layers']] },
-  { id: 'i3', z: 'images', k: 'i', name: 'redis:7', meta: '42M', s: 'none', state: 'in use', x: 468, y: 786, ip: 'sha256:6c01ab8e',
+  { id: 'i3', z: 'images', k: 'i', name: 'redis:7', meta: '42M', s: 'none', state: 'in use', x: 468, y: 676, ip: 'sha256:6c01ab8e',
     stats: [['size', '42 MiB'], ['arch', 'linux/arm64'], ['used by', 'redis'], ['created', '12d ago']],
     files: [['layers', '7 layers']] },
-  { id: 'i4', z: 'images', k: 'i', name: 'kindest/node', meta: '1.0G', s: 'none', state: 'in use', x: 626, y: 786, ip: 'sha256:91e74fa3',
+  { id: 'i4', z: 'images', k: 'i', name: 'kindest/node', meta: '1.0G', s: 'none', state: 'in use', x: 626, y: 676, ip: 'sha256:91e74fa3',
     stats: [['size', '1.04 GiB'], ['arch', 'linux/arm64'], ['used by', 'cluster-dev'], ['created', '9d ago']],
     files: [['layers', '9 layers (shared store)']] },
-  { id: 'i5', z: 'images', k: 'i', name: '+9 unused', meta: '2.3G', s: 'none', state: 'unused', reclaimMB: 2355, x: 824, y: 786, ip: 'reclaimable',
+  { id: 'i5', z: 'images', k: 'i', name: '+9 unused', meta: '2.3G', s: 'none', state: 'unused', reclaimMB: 2355, x: 824, y: 676, ip: 'reclaimable',
     stats: [['count', '9 unreferenced images'], ['size', '2.3 GiB reclaimable'], ['command', 'container image prune']],
     files: [['oldest', 'node:20-alpine (38d ago)']] },
-  { id: 'v3', z: 'images', k: 'v', name: 'cache', meta: 'unused · 640M', s: 'none', state: 'unused', reclaimMB: 640, x: 64, y: 846, ip: 'unattached',
+  { id: 'v3', z: 'images', k: 'v', name: 'cache', meta: 'unused · 640M', s: 'none', state: 'unused', reclaimMB: 640, x: 560, y: 760, ip: 'unattached',
     stats: [['driver', 'virtiofs'], ['size', '640 MiB'], ['attached', 'none'], ['status', 'reclaimable']],
     files: [['/', 'npm/ pip/ go-build/']] },
-  { id: 'v4', z: 'images', k: 'v', name: 'tmp-scratch', meta: 'unused · 12M', s: 'none', state: 'unused', reclaimMB: 12, x: 264, y: 846, ip: 'unattached',
+  { id: 'v4', z: 'images', k: 'v', name: 'tmp-scratch', meta: 'unused · 12M', s: 'none', state: 'unused', reclaimMB: 12, x: 744, y: 760, ip: 'unattached',
     stats: [['driver', 'virtiofs'], ['size', '12 MiB'], ['attached', 'none'], ['status', 'reclaimable']],
     files: [['/', 'exports/']] }
 ];
@@ -810,7 +827,7 @@ class Component extends DCLogic {
       const ref = s.pullRef.trim() || 'alpine:3.21';
       const id = 'img-' + ref.replace(/[^a-z0-9]/gi, '');
       const iNode = {
-        id, z: 'images', k: 'i', name: ref, meta: '8M', s: 'none', state: 'ready', x: 468, y: 846, ip: 'sha256:41f90ce2',
+        id, z: 'images', k: 'i', name: ref, meta: '8M', s: 'none', state: 'ready', x: 64, y: 844, ip: 'sha256:41f90ce2',
         stats: [['size', '8.2 MiB'], ['arch', 'linux/arm64'], ['status', 'pulled just now']],
         files: [['layers', '2 layers']]
       };
@@ -825,7 +842,7 @@ class Component extends DCLogic {
       const ctx = s.buildCtx.trim() || '.';
       const id = 'bld-' + tag.replace(/[^a-z0-9]/gi, '');
       const bNode = {
-        id, z: 'images', k: 'i', name: tag, meta: '184M', s: 'none', state: 'built', x: 626, y: 846, ip: 'sha256:c0a17b84',
+        id, z: 'images', k: 'i', name: tag, meta: '184M', s: 'none', state: 'built', x: 260, y: 844, ip: 'sha256:c0a17b84',
         stats: [['size', '184 MiB'], ['arch', 'linux/arm64'], ['builder', 'BuildKit · 3.4s']],
         files: [['context', ctx]]
       };
@@ -868,7 +885,7 @@ class Component extends DCLogic {
       const na = byId[a], nb = byId[b];
       if (!na || !nb) return;
       const isRel = !hit || (a === hit.id || b === hit.id);
-      if (t === 'img' && s.wireMode !== 'all' && !(hit && (a === hit.id || b === hit.id))) return;
+      if ((t === 'img' || t === 'rw' || t === 'ro') && s.wireMode !== 'all' && !(hit && (a === hit.id || b === hit.id))) return;
       const above = na.y < nb.y;
       const p = above ? anchorBot(na) : anchorTop(na);
       const q = above ? anchorTop(nb) : anchorBot(nb);
@@ -931,10 +948,12 @@ class Component extends DCLogic {
         metaColor: bad ? 'var(--bad)' : 'var(--ink2)',
         showSpark,
         spark: n.spark || '',
-        edge: sel ? 'var(--accent)' : bad ? 'var(--badLine)' : 'var(--border)',
-        bg: n.k === 'p' ? 'var(--well)' : bad ? 'var(--badSoft)' : 'var(--surface)',
+        cls: 'chip k-' + n.k,
+        isHost: n.k === 'n' || n.k === 'm' || n.k === 'e',
+        edge: sel ? 'var(--accent)' : bad ? 'var(--badLine)' : n.k === 's' ? 'transparent' : 'var(--border)',
+        bg: n.k === 'p' || n.k === 'v' ? 'var(--well)' : bad ? 'var(--badSoft)' : n.k === 's' ? 'transparent' : 'var(--surface)',
         ink: n.s === 'idle' ? 'var(--ink2)' : 'var(--ink)',
-        ring: sel ? '0 0 0 2px var(--accentSoft)' : 'none',
+        ring: [sel ? '0 0 0 2px var(--accentSoft)' : '', n.k === 'i' ? '3px 3px 0 -1px var(--canvas), 3px 3px 0 0 ' + (sel ? 'var(--accent)' : 'var(--border)') : ''].filter(Boolean).join(', ') || 'none',
         opacity: dimmed ? 0.42 : 1,
         aria: KIND_LABEL[n.k] + ' ' + n.name + ', ' + n.state,
         open: () => this.fly(n.z, n.id),
@@ -961,14 +980,16 @@ class Component extends DCLogic {
         : badCount > 0 ? badCount + ' need attention' : z.sub ? z.sub + ' · ' + mem.length : mem.length + ' items';
       return {
         ...z,
+        net: !!z.net,
+        bstyle: z.net ? 'dashed' : 'solid',
         lx: z.x + 10,
         ly: z.y + 8,
         meta: metaText,
         hasCleanup: z.id === 'images' && (unusedImgMB + unusedVolMB > 0),
         labelColor: badCount > 0 ? 'var(--bad)' : on ? 'var(--accent)' : 'var(--ink2)',
         metaColor: badCount > 0 ? 'var(--bad)' : 'var(--ink2)',
-        edge: on ? 'var(--accent)' : badCount > 0 ? 'var(--badLine)' : 'var(--border)',
-        fill: 'var(--zone)',
+        edge: on ? 'var(--accent)' : badCount > 0 ? 'var(--badLine)' : z.net ? 'var(--wire)' : 'var(--divider)',
+        fill: z.net ? 'var(--zone)' : 'var(--tray)',
         opacity: dimmed ? 0.55 : 1,
         mini: badCount > 0 ? 'var(--badLine)' : on ? 'var(--accentSoft)' : 'var(--border)',
         mx: (z.x * MS).toFixed(1),
