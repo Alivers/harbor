@@ -87,6 +87,7 @@ struct RootView: View {
             Task { await store.refresh() }
         }
         .dropDestination(for: URL.self) { urls, _ in store.open(urls) }
+        .snapshotHook(store: store)
     }
 
     private var isEngineStopped: Bool {
