@@ -594,6 +594,16 @@ final class HarborCoreTests {
         XCTAssertEqual(SystemDiskUsage.formatCompact(537_321_472), "537M")
         XCTAssertEqual(SystemDiskUsage.formatCompact(0), "0 B")
 
+        // cluster list --nodes (1.7.1 table): node resources by header name.
+        let nodeTable = """
+        CLUSTER  NODE              ROLE           STATE    CPUS  MEMORY  ADDR          PORTS
+        dev      dev               control-plane  running  4     4 GB    192.168.66.2  6443
+        dev      dev-worker-1      worker         stopped  2     2 GB
+        """
+        XCTAssertEqual(ClusterNodeSpecs.parse(nodeTable), ["dev": "4 CPU · 4 GB", "dev-worker-1": "2 CPU · 2 GB"])
+        XCTAssertEqual(ClusterNodeSpecs.parse("CLUSTER  NODE  ROLE  STATE  CPUS  MEMORY  ADDR  PORTS\n"), [:])
+        XCTAssertEqual(ClusterNodeSpecs.parse("not a table"), [:])
+
         let statusJSON = #"{"client":{"version":"1.7.1"},"host":{"architecture":"arm64","cpus":14,"operatingSystem":"Version 27.2.1"},"paths":{"appRoot":"/app","installRoot":"/opt/homebrew/"},"resources":{"containersRunning":1,"containersTotal":2,"images":4},"server":{"version":"1.7.1"},"status":"running"}"#
         let status = try SystemStatusInfo.parse(statusJSON)
         XCTAssertEqual(status.serverVersion, "1.7.1"); XCTAssertEqual(status.hostCPUs, 14)

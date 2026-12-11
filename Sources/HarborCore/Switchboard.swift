@@ -403,6 +403,26 @@ public struct RegistryRecord: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Per-node CPU and memory from `container cluster list --nodes`. The JSON form of `cluster list` carries no
+/// node resources, so the table is the only source; columns are found by header name, not position.
+public enum ClusterNodeSpecs {
+    /// `4 CPU · 4 GB` per node name; empty when the text is not the expected table.
+    public static func parse(_ text: String) -> [String: String] {
+        guard let table = TextTable.parse(text),
+              let nodeIdx = table.columns.firstIndex(of: "NODE") else { return [:] }
+        let cpuIdx = table.columns.firstIndex(of: "CPUS")
+        let memIdx = table.columns.firstIndex(of: "MEMORY")
+        var specs: [String: String] = [:]
+        for row in table.rows where row.indices.contains(nodeIdx) && !row[nodeIdx].isEmpty {
+            let cpus = cpuIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
+            let memory = memIdx.flatMap { row.indices.contains($0) ? row[$0] : nil } ?? ""
+            let parts = [cpus.isEmpty ? "" : "\(cpus) CPU", memory].filter { !$0.isEmpty }
+            if !parts.isEmpty { specs[row[nodeIdx]] = parts.joined(separator: " · ") }
+        }
+        return specs
+    }
+}
+
 /// One configured local DNS domain from `container system dns list`.
 public struct DNSDomainRecord: Identifiable, Hashable, Sendable {
     public var domain: String

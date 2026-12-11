@@ -180,7 +180,8 @@ struct SlowRefreshScope: OptionSet {
     static let df       = SlowRefreshScope(rawValue: 1 << 0) // system df
     static let host     = SlowRefreshScope(rawValue: 1 << 1) // system status, registries, DNS, properties, builder
     static let machines = SlowRefreshScope(rawValue: 1 << 2) // machine list
-    static let all: SlowRefreshScope = [.df, .host, .machines]
+    static let clusterNodes = SlowRefreshScope(rawValue: 1 << 3) // cluster list --nodes (per-node CPU and memory)
+    static let all: SlowRefreshScope = [.df, .host, .machines, .clusterNodes]
 }
 
 @MainActor @Observable final class Store {
@@ -571,8 +572,9 @@ struct SlowRefreshScope: OptionSet {
         case .engine: return [.host, .df]
         case .builder, .dns, .registry: return .host
         case .machine: return .machines
+        case .cluster, .clusterNode: return .clusterNodes
         case .volume, .image, .unusedImages: return .df
-        case .container, .network, .cluster, .clusterNode: return []
+        case .container, .network: return []
         }
     }
 
@@ -614,7 +616,7 @@ struct SlowRefreshScope: OptionSet {
             return
         }
         col1Collapsed = c1; col2Collapsed = c2; col3Collapsed = c3
-        if col == 2 && !col2Collapsed { Task { await refreshSlow(.machines) } }
+        if col == 2 && !col2Collapsed { Task { await refreshSlow([.machines, .clusterNodes]) } }
         if col == 3 && !col3Collapsed { Task { await refreshSlow(.df) } }
     }
 
@@ -886,7 +888,8 @@ struct SlowRefreshScope: OptionSet {
         await refreshVersion()
     }
 
-    /// Slow 45 s / on-demand reads: `system df`, `system status`, registries, DNS, properties, builder, and Linux machines.
+    /// Slow 45 s / on-demand reads: `system df`, `system status`, registries, DNS, properties, builder, Linux machines,
+    /// and `cluster list --nodes` for per-node CPU and memory (kept between reads; the 6 s pass reads only the JSON list).
     func refreshSlow(_ scope: SlowRefreshScope, snapshot: RuntimeConfig? = nil) async {
         guard !SnapshotMode.isSampleMode else { return }
         let snap = snapshot ?? config
@@ -895,6 +898,7 @@ struct SlowRefreshScope: OptionSet {
         let readDF = scope.contains(.df)
         let readHost = scope.contains(.host)
         let readMachines = scope.contains(.machines)
+        let readNodes = scope.contains(.clusterNodes)
 
         async let dfOut: String? = readDF ? (try? Runner.checked(snap.nativeCommand(["system", "df", "--format", "json"]), timeout: 12)) : nil
         async let statusOut: String? = readHost ? (try? Runner.checked(snap.nativeCommand(["system", "status", "--format", "json"]), timeout: 10)) : nil
@@ -903,9 +907,10 @@ struct SlowRefreshScope: OptionSet {
         async let dnsOut: String? = readHost ? (try? Runner.checked(snap.nativeCommand(["system", "dns", "list", "--format", "json"]), timeout: 10)) : nil
         async let propOut: String? = readHost ? (try? Runner.checked(snap.nativeCommand(["system", "property", "list", "--format", "json"]), timeout: 10)) : nil
         async let vmOut: String? = readMachines ? (try? Runner.checked(snap.nativeCommand(["machine", "list", "--format", "json"]), timeout: 10)) : nil
+        async let nodesOut: String? = readNodes ? (try? Runner.checked(snap.nativeCommand(["cluster", "list", "--nodes"]), timeout: 10)) : nil
 
-        let (dfJSON, statusJSON, bldJSON, regJSON, dnsJSON, propJSON, vmJSON) =
-            await (dfOut, statusOut, bldOut, regOut, dnsOut, propOut, vmOut)
+        let (dfJSON, statusJSON, bldJSON, regJSON, dnsJSON, propJSON, vmJSON, nodesTable) =
+            await (dfOut, statusOut, bldOut, regOut, dnsOut, propOut, vmOut, nodesOut)
 
         guard config == snap else { return }
 
@@ -931,6 +936,11 @@ struct SlowRefreshScope: OptionSet {
         if let vmJSON, let parsed = try? MachineRecord.parseJSON(vmJSON), machines != parsed {
             machines = parsed
         }
+        // A failed read keeps the last known specs; a successful one replaces them (nodes that are gone drop out).
+        if let nodesTable, TextTable.parse(nodesTable) != nil {
+            let parsed = ClusterNodeSpecs.parse(nodesTable)
+            if clusterNodeSpecs != parsed { clusterNodeSpecs = parsed }
+        }
         if scope.contains(.all) {
             lastSlowRefresh = Date()
         }
@@ -942,6 +952,7 @@ struct SlowRefreshScope: OptionSet {
         let lowerSub = subject?.lowercased() ?? ""
 
         if lowerSub.hasPrefix("machine") || lowerCLI.contains(" machine ") { scope.insert(.machines) }
+        if lowerSub.hasPrefix("cluster") || lowerCLI.contains(" cluster ") { scope.insert(.clusterNodes) }
         if lowerSub == "engine" || lowerSub == "builder" || lowerSub.hasPrefix("registry")
             || lowerCLI.contains(" system ") || lowerCLI.contains(" builder ")
             || lowerCLI.contains(" registry ") || lowerCLI.contains(" dns ") {
