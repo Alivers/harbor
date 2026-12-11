@@ -747,6 +747,10 @@ private struct DeckLogsAndExecSplit: View {
     private static let kept = 1_000_000
     private func loadLogs() async {
         logText = ""; logSource = UUID()
+        if SnapshotMode.isSampleMode {
+            logText = SnapshotSampleData.logs(for: target)
+            return
+        }
         guard store.engine.isRunning, let args = logCommandArgs else { return }
         let (chunks, sink) = AsyncStream.makeStream(of: String.self)
         let reader = Task {
@@ -1281,6 +1285,10 @@ private struct DeckInspectPane: View {
         .task(id: "\(target.id):\(store.changeCount)") {
             agentBundle = false
             rawJSON = ""
+            if SnapshotMode.isSampleMode {
+                rawJSON = SnapshotSampleData.inspectJSON(for: target)
+                return
+            }
             guard store.engine.isRunning else { rawJSON = "Engine is not running."; return }
             do {
                 let text = try await store.read(inspectCommandArgs(for: target), timeout: 15)

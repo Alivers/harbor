@@ -289,7 +289,46 @@ enum Preference {
                 UserDefaults.standard.set(now, forKey: Preference.lastVisit)
             }
         })
-        pollTask = Task { [weak self] in await self?.poll() }
+        if SnapshotMode.isSampleMode {
+            applySnapshotSample(SnapshotSampleData.makePayload())
+        } else {
+            pollTask = Task { [weak self] in await self?.poll() }
+        }
+    }
+
+    func applySnapshotSample(_ sample: SnapshotSamplePayload) {
+        guard SnapshotMode.isSampleMode else { return }
+        engine = .running
+        installedVersion = sample.installedVersion
+        systemStatus = sample.systemStatus
+        containers = sample.containers
+        images = sample.images
+        networks = sample.networks
+        volumes = sample.volumes
+        clusters = sample.clusters
+        clusterNodeSpecs = sample.clusterNodeSpecs
+        machines = sample.machines
+        builderStatus = sample.builderStatus
+        registries = sample.registries
+        dnsDomains = sample.dnsDomains
+        diskUsage = sample.diskUsage
+        liveMetrics = sample.liveMetrics
+        changes = sample.changes
+        pinnedTabs = sample.pinnedTabs
+        activeTarget = sample.activeTarget
+        traceActive = false
+        tracedTarget = nil
+        deckMode = .resource
+        deckSubTab = .logsExec
+        deckHeight = .std
+        topology = TopologyGraph.build(
+            containers: containers,
+            markedAgentIDs: markedAgentIDs,
+            takenOverIDs: takenOverIDs,
+            snapshots: takeoverSnapshots
+        )
+        seededInitialSelection = true
+        initialRefreshCompleted = true
     }
 
     func save() {
@@ -598,6 +637,7 @@ enum Preference {
     // MARK: Native State Polling & Refresh
 
     private func poll() async {
+        guard !SnapshotMode.isSampleMode else { return }
         while !Task.isCancelled {
             let forceInitial = !initialRefreshCompleted
             if forceInitial || NSApplication.shared.isActive {
@@ -612,6 +652,7 @@ enum Preference {
     }
 
     func refresh() async {
+        guard !SnapshotMode.isSampleMode else { return }
         guard !refreshing else { refreshQueued = true; return }
         refreshing = true; defer { refreshing = false }
         repeat {
@@ -835,6 +876,7 @@ enum Preference {
     }
 
     func refreshVersion() async {
+        guard !SnapshotMode.isSampleMode else { return }
         let path = config.container
         versionPath = path
         let output = try? await Runner.checked(config.nativeCommand(["--version"]), timeout: 10)
@@ -844,7 +886,8 @@ enum Preference {
     }
 
     func read(_ arguments: [String], timeout: TimeInterval = 20) async throws -> String {
-        try await Runner.checked(config.nativeCommand(arguments), timeout: timeout)
+        guard !SnapshotMode.isSampleMode else { return "" }
+        return try await Runner.checked(config.nativeCommand(arguments), timeout: timeout)
     }
 
     func listing(_ arguments: [String]) -> String? { listings[arguments.joined(separator: " ")] }

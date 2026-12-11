@@ -107,7 +107,7 @@ struct ContainerStatsView: View {
 
     private func sample() async {
         samples = []; latest = nil; failure = nil; network = (nil, nil)
-        guard container.running else { return }
+        guard !SnapshotMode.isSampleMode, container.running else { return }
         var previous: (ContainerStats, Date)?
         while !Task.isCancelled {
             do {
@@ -240,6 +240,7 @@ struct ContainerFilesView: View {
     }
 
     private func load() async {
+        guard !SnapshotMode.isSampleMode else { return }
         loading = true; defer { loading = false }
         do {
             let output = try await store.read(ContainerFiles.listArguments(container: container.id, path: path), timeout: 15)
