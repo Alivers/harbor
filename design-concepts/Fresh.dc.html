@@ -1089,7 +1089,7 @@ const NET_DEFS = [
 function mkCtr(cfg) {
   const running = cfg.s === 'ok';
   const prefix = cfg.net === 'backend' ? '192.168.65' : cfg.net === 'edge' ? '192.168.66' : cfg.net === 'observability' ? '192.168.68' : '192.168.64';
-  const ip = cfg.ip || (running || cfg.s === 'bad' ? prefix + cfg.ipShort : '—');
+  const ip = cfg.ip || (running ? prefix + cfg.ipShort : '—');
   return {
     k: 'c',
     id: cfg.id,
@@ -1478,7 +1478,7 @@ class Component extends DCLogic {
       }
       if (x.id === 'queue-worker') {
         return {
-          ...x, s: 'ok', state: 'running', ipShort: '.11', metric: '3% · 92M', notice: '', noticeTag: '',
+          ...x, s: 'ok', state: 'running', ip: '192.168.65.11', ipShort: '.11', metric: '3% · 92M', notice: '', noticeTag: '',
           spark: '1,9 7,7 13,6 19,7 25,6 31,6',
           logs: (x.logs || []).concat([[t + ':02', 'INF connected to redis://192.168.64.14:6379'], [t + ':03', 'INF worker pool ready (concurrency=4)']]),
           stats: [['cpu', '0.03 cores', 'limit 1 c', '4%'], ['memory', '92 MiB', 'limit 512m', '18%'], ['queue', '0 failed', 'processing', '25%'], ['dependency', 'redis', 'connected', '100%']]
@@ -1497,7 +1497,7 @@ class Component extends DCLogic {
     const line = redisUp ? 'INF connected to redis://192.168.64.14:6379 (worker ready)' : 'INF restarted with local memory fallback (redis stopped)';
     const target = s.items.find((x) => x.id === 'queue-worker');
     this.updateItem('queue-worker', {
-      s: 'ok', state: 'running', ipShort: '.11', metric: '3% · 88M', notice: '', noticeTag: '',
+      s: 'ok', state: 'running', ip: '192.168.65.11', ipShort: '.11', metric: '3% · 88M', notice: '', noticeTag: '',
       spark: '1,9 7,7 13,7 19,6 25,7 31,6',
       logs: ((target && target.logs) || []).concat([[t + ':04', line]]),
       stats: [['cpu', '0.03 cores', 'limit 1 c', '4%'], ['memory', '88 MiB', 'limit 512m', '17%'], ['restarts', 'recovered', 'running', '20%'], ['broker', redisUp ? 'redis (.14)' : 'local fallback', 'active', '100%']]
