@@ -283,6 +283,13 @@ final class HarborCoreTests {
         XCTAssertEqual(Array(try options.arguments().suffix(3)), ["--node-image", "kindest/node:v1.35.5", "--rm"])
         options.memory = "lots"; XCTAssertNotNil(options.problem); options.memory = ""
         options.name = "-x"; XCTAssertThrowsError(try options.arguments())
+        // Every node name must be a valid container name: 2 to 63 characters, workers included.
+        options.name = "a"; XCTAssertNotNil(options.problem)
+        options.name = String(repeating: "c", count: 63); XCTAssertNil(options.problem)
+        options.workerGroups = [.init(count: 1)]; XCTAssertNotNil(options.problem)
+        options.name = String(repeating: "c", count: 54); XCTAssertNil(options.problem)
+        options.workerGroups = [.init(count: 10)]; XCTAssertNotNil(options.problem)
+        options.workerGroups = []; options.name = "lab"
         // `cluster list --nodes` (table) still carries each node's CPUs and memory, which the JSON does not.
         let nodesTable = """
         CLUSTER  NODE          ROLE                  STATE    CPUS  MEMORY  ADDR      PORTS
@@ -300,7 +307,7 @@ final class HarborCoreTests {
         [{"configuration":{"cni":null,"creationDate":"2026-12-11T05:30:00Z","fqdn":"dev.test","kubernetesVersion":"v1.35.5","labels":{"team":"core"},
           "name":"dev","nodes":[{"kind":"linux","name":"dev","roles":["control-plane"]},{"kind":"linux","name":"dev-worker-1","roles":["worker"]},
           {"kind":"linux","name":"dev-worker-2","roles":["worker"]}],"remove":false,"sharedImageStore":true},"id":"dev",
-          "status":{"nodes":[{"addresses":["192.168.64.5/24"],"name":"dev","ports":["127.0.0.1:6443->6443/tcp"],"status":"running"},
+          "status":{"nodes":[{"addresses":["192.168.64.5"],"name":"dev","ports":["53412->6443"],"status":"running"},
           {"name":"dev-worker-1","status":"running"},{"name":"dev-worker-2","status":"stopped"}],"state":"degraded"}},
          {"configuration":{"cni":"NONE","creationDate":"2026-12-10T01:00:00Z","kubernetesVersion":"v1.35.5","labels":{},"name":"solo",
           "nodes":[{"kind":"linux","name":"solo","roles":["control-plane","worker"]}],"remove":true,"sharedImageStore":false},"id":"solo",
@@ -311,13 +318,14 @@ final class HarborCoreTests {
         let dev = clusters[0]
         XCTAssertEqual(dev.state, .degraded); XCTAssertEqual(dev.stateText, "degraded (2 of 3 up)")
         XCTAssertEqual(dev.kubernetesVersion, "v1.35.5"); XCTAssertTrue(dev.sharedImageStore); XCTAssertEqual(dev.networkText, "kindnet")
-        XCTAssertEqual(dev.controlPlane?.name, "dev"); XCTAssertEqual(dev.controlPlane?.addresses, ["192.168.64.5/24"])
-        XCTAssertEqual(dev.controlPlane?.ports, ["127.0.0.1:6443->6443/tcp"])
+        XCTAssertEqual(dev.controlPlane?.name, "dev"); XCTAssertEqual(dev.controlPlane?.addresses, ["192.168.64.5"])
+        XCTAssertEqual(dev.controlPlane?.ports, ["53412->6443"])
         XCTAssertEqual(dev.workers.map(\.name), ["dev-worker-1", "dev-worker-2"]); XCTAssertEqual(dev.workers.map(\.state), ["running", "stopped"])
         XCTAssertEqual(dev.labels, ["team": "core"]); XCTAssertNotNil(dev.created)
         XCTAssertTrue(dev.owns(node: "dev-worker-2")); XCTAssertFalse(dev.owns(node: "solo"))
         let solo = clusters[1]
-        // A node missing from status (its container is gone, as with --rm) counts as stopped.
+        // The cluster service lists every configured node (a missing container as `stopped`), but a node absent from
+        // status still counts as stopped.
         XCTAssertEqual(solo.stateText, "stopped"); XCTAssertEqual(solo.nodes.map(\.state), ["stopped"])
         XCTAssertEqual(solo.controlPlane?.roleText, "control-plane,worker"); XCTAssertTrue(solo.workers.isEmpty)
         XCTAssertEqual(solo.networkText, "none"); XCTAssertTrue(solo.removeWhenStopped)

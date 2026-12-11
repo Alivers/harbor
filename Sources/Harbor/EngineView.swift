@@ -353,8 +353,10 @@ private struct ContainerDNSDefaultsCard: View {
             let text = FileManager.default.fileExists(atPath: file.path) ? try String(contentsOf: file, encoding: .utf8) : ""
             let value = edited
             let updated = try value.applied(to: text)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try updated.write(to: file, atomically: true, encoding: .utf8)
+            // An atomic write replaces a symlink with a plain file, so write through to a linked config.toml (dotfiles).
+            let target = file.resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try updated.write(to: target, atomically: true, encoding: .utf8)
             saved = value; failure = nil
         } catch {
             failure = error.localizedDescription

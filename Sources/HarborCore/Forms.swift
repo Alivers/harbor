@@ -173,6 +173,10 @@ public struct ClusterOptions: Equatable, Sendable {
             if !group.memory.isEmpty && !Self.isMemory(group.memory) { return "Worker memory is written like 8g." }
         }
         if workers > Self.maxWorkers { return "A cluster can have at most \(Self.maxWorkers) workers." }
+        // Upstream rejects a node name that is not a valid container name (2 to 63 characters); say so in the form.
+        if let bad = nodeNames.last(where: { !(2...63).contains($0.count) }) {
+            return "Node names must be 2 to 63 characters, and “\(bad)” is \(bad.count)."
+        }
         if network == .manifest && !(manifest.hasPrefix("/") && FileManager.default.fileExists(atPath: manifest)) { return "Choose the CNI manifest file." }
         if !nodeImage.isEmpty && !ImageReference.isValid(nodeImage) { return "“\(nodeImage)” is not an image name." }
         return nil
