@@ -69,3 +69,38 @@ Harbor's user is a macOS developer running local containers, images, networks, v
 3. **Newest-first ledger with `Earlier · before last visit` boundary:** Reversed the timeline to newest-first so the latest failures and activity sit immediately at the top without scrolling, separated from earlier session entries by a crisp hairline divider with `NEW` tags and a `Mark seen` action.
 4. **Disk space badge & safe interactive cleanup:** Header surfaces `4.8G unused` next to `1.7.1`. Clicking it runs `container system df`, displaying a compact storage table with safe 1-click `[Prune images (2.3G)]`, `[Prune volumes (652M)]`, and `[Clear build cache (1.8G)]` actions that update the header badge live.
 5. **Fast Run / Pull / Build & command search:** Added inline `⌘F` command/output search, `Detailed / Compact` density toggle, per-card collapse, and quick-starter chips above the `⌘K` composer (`+ Run nginx`, `Pull image`, `Build image`, `Clean up disk`, `logs queue`, `image ls`) with live shorthand-to-CLI resolution preview (`→ container …`) and real state updates on execution.
+
+---
+
+## Round 2: telling resource kinds apart
+
+### Verdict on the two questions
+
+1. **Can a developer tell containers, networks, volumes, images, VMs/nodes, and ports apart at a glance without colour (both at overview and zoomed in)?**
+   - **Mostly yes, with four subtle gaps that blurred shapes at ~0.85× overview zoom:**
+     - **Containers vs. Ports:** `.chip` was still `border-radius: 7px` (rounded) while the legend drew containers as crisp square-cornered boxes (`3px`) and ports (`.chipgrp`) were also `7px`, so without colour, containers and ports looked too close in silhouette.
+     - **VMs / cluster nodes:** The `2px` inset `.hostbar` (`top: 5px; bottom: 5px`) shrank to ~1.7 px at overview zoom — too faint to read as a host bar in grayscale.
+     - **Images vs. Volumes inside Storage:** The `3px` stacked-card shadow on images used `var(--border)`, which nearly vanished against the dark tray, and the single `Storage · images and volumes` tray had no inline row sub-labels separating the images row from the volumes row.
+     - **Services & Toast overlap:** Service chips (`container.local`, `ghcr.io`) had transparent borders/fills so they looked like plain text, and the bottom-center toast (`bottom: 14px`) overlapped the new bottom-left legend (`left: 346px; bottom: 12px`).
+
+2. **Is hiding mount wires by default a loss for everyday developer jobs?**
+   - **Partially yes for Jobs 1 & 7 (stateful mental model & safe disk cleanup), though hiding full cross-zone lines by default is the right call to avoid spaghetti crossings.**
+   - Moving volumes into the single `Storage` tray meant drawing full-length mount wires by default would cross `redis`, the `default` bus, and the `default`/`backend` gutter. However, hiding mounts completely left containers like `postgres` and `billing` looking identical to stateless containers (`worker`, `queue`), and left mounted volumes sitting beside unused volumes in Storage without a clear visual split.
+
+### What changed in `ChartT3.dc.html` and why
+
+1. **Sharper, colour-independent silhouettes matched 1:1 to the legend:**
+   - **Containers (`.chip.k-c`):** True square-cornered `4px` chips (matching the legend).
+   - **Ports (`.chipgrp`):** D-shaped ingress plugs (`border-radius: 3px 999px 999px 3px`) with a flat left entry edge and rounded right `↗` cap, unmistakable from containers and pills even in monochrome.
+   - **VMs & cluster nodes (`.chip.k-m`, `.k-n`, `.k-e`):** Full-height `3.5px` left spine bar (`top: 0; bottom: 0`), tinted `--bad` when unhealthy (`worker-2`) and `--accent` when selected.
+   - **Images (`.chip.k-i`):** Higher-contrast stacked-card back-edge using `var(--wire)` so the layered silhouette holds at 0.85× zoom in both dark and light modes.
+   - **Services (`.chip.k-s`):** Subtle `dotted` hairline outline so `container.local` and `ghcr.io` read as clickable chips without competing with containers or VMs.
+   - **Search (`⌘K`) & List (`⌘L`):** Added compact neutral kind tags (`ctr`, `vol`, `img`, `vm`, `node`, `port`) so kind recognition stays consistent off the map too.
+2. **Storage tray structure & dashed-vs-solid reclaimability:**
+   - Split the `Storage` tray visually with quiet uppercase row labels (`Images · stacked templates` and `Volumes · 3 mounted (solid) · 2 unused (dashed)`) separated by a hairline divider and clear horizontal grouping between mounted and unused volumes.
+   - Unused images (`+9 unused`) and unused volumes (`cache`, `tmp-scratch`) use **dashed outlines**, making safe cleanup targets immediately legible without colour.
+   - Shifted newly pulled/built image slots to `y: 716` (above the divider) and volumes to `y: 790` so every chip stays above the minimap at overview zoom.
+3. **Mount visibility without wire spaghetti:**
+   - Containers that mount volumes (`web-api`, `postgres`, `worker`, `billing`) now carry a tiny neutral **cylinder mount indicator + count** separated by a hairline inside the chip (and announced in `aria-label`), so stateful containers stand out at a glance with zero crossing wires.
+   - Upgraded the wire toggle from `Live | All wires` to **`Live | Mounts | All`** so developers can toggle mount wires on/off in 1 click without image-provenance noise, and added midpoint **`rw` / `ro` pills** on traced mount wires when a container or volume is focused.
+4. **Layout polish:** Moved the status toast to `bottom: 50px` so it never collides with the bottom legend bar.

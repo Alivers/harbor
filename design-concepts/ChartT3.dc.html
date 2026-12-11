@@ -25,16 +25,17 @@ body{margin:0}
 .s:hover{color:var(--ink)}
 .s.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--border)}
 .s:disabled{opacity:.4;cursor:default}
-.chip{position:absolute;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px 0 8px;box-sizing:border-box;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;white-space:nowrap;transition:border-color .16s,box-shadow .16s,opacity .2s}
+.chip{position:absolute;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px 0 8px;box-sizing:border-box;border-radius:4px;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;white-space:nowrap;transition:border-color .16s,box-shadow .16s,opacity .2s}
 .chip:hover{border-color:var(--ink2)}
+.chip.k-c{border-radius:4px}
 .chip.k-v{border-radius:999px;padding:0 11px 0 9px}
 .chip.k-i{border-radius:3px}
-.chip.k-n,.chip.k-m,.chip.k-e{border-radius:2px;padding-left:10px}
-.chip.k-s{padding:0 6px}
-.hostbar{position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:0 2px 2px 0;background:var(--ink2)}
+.chip.k-n,.chip.k-m,.chip.k-e{border-radius:2px;padding-left:11px;overflow:hidden}
+.chip.k-s{border-radius:4px;padding:0 7px}
+.hostbar{position:absolute;left:0;top:0;bottom:0;width:3.5px;background:var(--ink2)}
 .lg{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink2);white-space:nowrap}
-.lgs{display:inline-block;width:15px;height:9px;box-sizing:border-box;border:1px solid var(--ink2);flex:none}
-.chipgrp{position:absolute;display:inline-flex;align-items:center;height:30px;box-sizing:border-box;border-radius:7px;border:1px solid var(--border);background:var(--well);color:var(--ink);white-space:nowrap;overflow:hidden;transition:border-color .16s,box-shadow .16s,opacity .2s}
+.lgs{display:inline-block;width:16px;height:10px;box-sizing:border-box;border:1px solid var(--ink2);flex:none}
+.chipgrp{position:absolute;display:inline-flex;align-items:center;height:30px;box-sizing:border-box;border-radius:3px 999px 999px 3px;border:1px solid var(--border);background:var(--well);color:var(--ink);white-space:nowrap;overflow:hidden;transition:border-color .16s,box-shadow .16s,opacity .2s}
 .chipgrp:hover{border-color:var(--accent);box-shadow:0 2px 10px var(--shadow)}
 .chipseg{display:inline-flex;align-items:center;gap:5px;height:100%;padding:0 7px;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
 .chipseg:hover{background:var(--hover)}
@@ -78,6 +79,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{r.iconColor}};flex:none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{r.icon}}"></path></svg>
 <sc-if value="{{r.hasDot}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="width:5px;height:5px;border-radius:50%;background:{{r.dot}};flex:none"></span></sc-if>
 <span class="m" style="font-size:11.5px">{{r.name}}</span>
+<span style="font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;padding:1px 4px;border-radius:3px;background:var(--well);color:var(--ink2)">{{r.kindShort}}</span>
 <span style="font-size:10.5px;color:var(--ink2)">{{r.meta}}</span>
 <span style="flex:1"></span>
 <span style="color:var(--ink2);font-size:10px">{{r.where}}</span>
@@ -100,7 +102,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 
 <div role="group" aria-label="Wire layer" style="display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--well);border:1px solid var(--divider)">
 <button type="button" class="{{wireOpCls}}" onClick="{{setWireOp}}">Live</button>
-<button type="button" class="{{wireAllCls}}" onClick="{{setWireAll}}">All wires</button>
+<button type="button" class="{{wireMountsCls}}" onClick="{{setWireMounts}}">Mounts</button>
+<button type="button" class="{{wireAllCls}}" onClick="{{setWireAll}}">All</button>
 </div>
 
 <button type="button" class="b p" onClick="{{toggleCreate}}">
@@ -143,7 +146,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <div class="world" style="position:absolute;left:0;top:0;width:1620px;height:940px;transform-origin:0 0;transform:{{transform}};background-image:radial-gradient(var(--grid) 1px, transparent 1.2px);background-size:20px 20px">
 
 <sc-for list="{{zones}}" as="z" hint-placeholder-count="6">
-<div style="position:absolute;left:{{z.x}}px;top:{{z.y}}px;width:{{z.w}}px;height:{{z.h}}px;box-sizing:border-box;border-radius:12px;border:1px {{z.bstyle}} {{z.edge}};background:{{z.fill}};opacity:{{z.opacity}}"></div>
+<div style="position:absolute;left:{{z.x}}px;top:{{z.y}}px;width:{{z.w}}px;height:{{z.h}}px;box-sizing:border-box;border-radius:{{z.radius}}px;border:1px {{z.bstyle}} {{z.edge}};background:{{z.fill}};opacity:{{z.opacity}}"></div>
 <div style="position:absolute;left:{{z.lx}}px;top:{{z.ly}}px;display:flex;align-items:center;gap:8px;height:20px">
 <button type="button" onClick="{{z.focus}}" style="display:flex;align-items:center;gap:8px;height:20px;padding:0 4px;border:0;background:transparent;cursor:pointer;font:inherit;color:var(--ink2)">
 <sc-if value="{{z.net}}" hint-placeholder-val="{{true}}"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{z.labelColor}};flex:none;margin-right:-3px" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 9.5H14.5 M4 9.5V13 M8 9.5V13 M12 9.5V13 M8 3V9.5"></path><circle cx="8" cy="3" r="1.4"></circle></svg></sc-if>
@@ -155,6 +158,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 </sc-if>
 </div>
 </sc-for>
+
+<div aria-hidden="true" style="position:absolute;left:56px;top:654px;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);opacity:{{storageSubOpacity}}">Images · stacked templates</div>
+<div aria-hidden="true" style="position:absolute;left:56px;top:756px;width:904px;height:1px;background:var(--divider);opacity:{{storageSubOpacity}}"></div>
+<div aria-hidden="true" style="position:absolute;left:56px;top:768px;font-size:9.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);opacity:{{storageSubOpacity}}">{{volumesSubLabel}}</div>
 
 <svg width="1620" height="940" viewBox="0 0 1620 940" aria-hidden="true" style="position:absolute;inset:0;overflow:visible">
 <sc-for list="{{buses}}" as="u" hint-placeholder-count="3">
@@ -172,6 +179,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <span class="m" style="position:absolute;left:{{u.lx}}px;top:{{u.ly}}px;font-size:10px;color:var(--ink2);background:var(--canvas);padding:0 6px;border-radius:4px;opacity:{{u.o}}">{{u.label}}</span>
 </sc-for>
 
+<sc-for list="{{wireTags}}" as="wt" hint-placeholder-count="3">
+<span class="m" aria-hidden="true" style="position:absolute;left:{{wt.x}}px;top:{{wt.y}}px;transform:translate(-50%,-50%);font-size:9.5px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:0 5px;line-height:15px;pointer-events:none">{{wt.label}}</span>
+</sc-for>
+
 <sc-for list="{{portNodes}}" as="p" hint-placeholder-count="3">
 <div class="chipgrp" style="left:{{p.x}}px;top:{{p.y}}px;border-color:{{p.edge}};box-shadow:{{p.ring}};opacity:{{p.opacity}}">
 <button type="button" class="chipseg" onClick="{{p.openUrl}}" aria-label="Open http://localhost{{p.name}} in browser">
@@ -185,8 +196,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 </sc-for>
 
 <sc-for list="{{otherNodes}}" as="n" hint-placeholder-count="22">
-<button type="button" class="{{n.cls}}" onClick="{{n.open}}" aria-label="{{n.aria}}" style="left:{{n.x}}px;top:{{n.y}}px;border-color:{{n.edge}};background:{{n.bg}};box-shadow:{{n.ring}};opacity:{{n.opacity}}">
-<sc-if value="{{n.isHost}}" hint-placeholder-val="{{false}}"><span class="hostbar" aria-hidden="true"></span></sc-if>
+<button type="button" class="{{n.cls}}" onClick="{{n.open}}" aria-label="{{n.aria}}" style="left:{{n.x}}px;top:{{n.y}}px;border-style:{{n.bstyle}};border-color:{{n.edge}};background:{{n.bg}};box-shadow:{{n.ring}};opacity:{{n.opacity}}">
+<sc-if value="{{n.isHost}}" hint-placeholder-val="{{false}}"><span class="hostbar" aria-hidden="true" style="background:{{n.hostBarColor}}"></span></sc-if>
 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{n.iconColor}};flex:none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{n.icon}}"></path></svg>
 <sc-if value="{{n.hasDot}}" hint-placeholder-val="{{true}}">
 <span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:{{n.dot}};flex:none"></span>
@@ -194,6 +205,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <span class="m" style="font-size:11.5px;font-weight:500;color:{{n.ink}}">{{n.name}}</span>
 <sc-if value="{{n.hasMeta}}" hint-placeholder-val="{{true}}">
 <span class="m" style="font-size:10.5px;color:{{n.metaColor}}">{{n.meta}}</span>
+</sc-if>
+<sc-if value="{{n.hasMounts}}" hint-placeholder-val="{{false}}">
+<span aria-hidden="true" style="display:inline-flex;align-items:center;gap:3px;padding-left:5px;margin-left:1px;border-left:1px solid var(--divider);color:var(--ink2)">
+<svg width="10" height="10" viewBox="0 0 16 16" fill="none" style="stroke:var(--ink2);flex:none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5C3 3.4 5.2 2.5 8 2.5C10.8 2.5 13 3.4 13 4.5V11.5C13 12.6 10.8 13.5 8 13.5C5.2 13.5 3 12.6 3 11.5V4.5Z M3 4.5C3 5.6 5.2 6.5 8 6.5C10.8 6.5 13 5.6 13 4.5"></path></svg>
+<span class="m" style="font-size:9.5px">{{n.mountCount}}</span>
+</span>
 </sc-if>
 <sc-if value="{{n.showSpark}}" hint-placeholder-val="{{false}}">
 <svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true" style="flex:none;margin-left:2px"><polyline points="{{n.spark}}" fill="none" style="stroke:{{n.dot}}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
@@ -228,6 +245,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="stroke:{{n.iconColor}};flex:none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="{{n.icon}}"></path></svg>
 <sc-if value="{{n.hasDot}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="width:5px;height:5px;border-radius:50%;background:{{n.dot}};flex:none"></span></sc-if>
 <span class="m" style="font-size:11.5px">{{n.name}}</span>
+<span style="font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;padding:1px 4px;border-radius:3px;background:var(--well);color:var(--ink2)">{{n.kindShort}}</span>
 <span style="flex:1"></span>
 <span class="m" style="color:{{n.metaColor}};font-size:10.5px">{{n.state}}</span>
 </button>
@@ -473,7 +491,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 </sc-if>
 
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
-<div role="status" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);display:flex;align-items:center;gap:7px;font-size:11.5px;z-index:6">
+<div role="status" style="position:absolute;left:50%;bottom:50px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);display:flex;align-items:center;gap:7px;font-size:11.5px;z-index:6">
 <span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:var(--accent)"></span>
 <span>{{toast}}</span>
 </div>
@@ -496,9 +514,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 <div role="note" aria-label="Legend" style="position:absolute;left:346px;bottom:12px;display:flex;align-items:center;gap:12px;height:28px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border);z-index:2">
 <span class="lg"><span class="lgs" style="border-radius:3px;background:var(--surface)"></span>Container</span>
 <span class="lg"><span class="lgs" style="border-radius:999px;background:var(--well)"></span>Volume</span>
-<span class="lg"><span class="lgs" style="border-radius:2px;box-shadow:2px 2px 0 -1px var(--surface),2px 2px 0 0 var(--ink2)"></span>Image</span>
-<span class="lg"><span class="lgs" style="border-radius:1px;border-left-width:3px"></span>VM / node</span>
-<span class="lg"><span style="color:var(--accent);font-size:11px">↗</span>Port</span>
+<span class="lg"><span class="lgs" style="border-radius:2px;box-shadow:2.5px 2.5px 0 -1px var(--surface),2.5px 2.5px 0 0 var(--ink2)"></span>Image</span>
+<span class="lg"><span class="lgs" style="border-radius:1px;border-left-width:3.5px"></span>VM / node</span>
+<span class="lg"><span class="lgs" style="border-radius:2px 999px 999px 2px;background:var(--well);width:17px"></span>Port ↗</span>
 <span class="lg"><svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true" style="flex:none"><rect x="0.5" y="0.5" width="21" height="9" rx="2.5" fill="none" style="stroke:var(--ink2)" stroke-dasharray="2.5 2"></rect><line x1="3" y1="6.5" x2="19" y2="6.5" style="stroke:var(--ink2)" stroke-width="1.6"></line></svg>Network</span>
 </div>
 </sc-if>
@@ -533,6 +551,7 @@ const ICONS = {
   s: 'M8 2.2A5.8 5.8 0 1 0 8 13.8A5.8 5.8 0 1 0 8 2.2 M2.4 8H13.6 M8 2.2C9.8 3.9 10.6 5.8 10.6 8C10.6 10.2 9.8 12.1 8 13.8C6.2 12.1 5.4 10.2 5.4 8C5.4 5.8 6.2 3.9 8 2.2'
 };
 const KIND_LABEL = { c: 'container', p: 'port', v: 'volume', i: 'image', n: 'k8s node', e: 'engine', m: 'machine', s: 'service' };
+const KIND_SHORT = { c: 'ctr', p: 'port', v: 'vol', i: 'img', n: 'node', e: 'eng', m: 'vm', s: 'svc' };
 const ST = { ok: 'var(--ok)', bad: 'var(--bad)', warn: 'var(--warn)', idle: 'var(--idle)', none: 'transparent' };
 const ZONES = [
   { id: 'system', title: 'Engine & builder', x: 36, y: 24, w: 944, h: 102 },
@@ -594,10 +613,10 @@ const SEED_NODES = [
     stats: [['cpu', '0.00 cores'], ['memory', '0 B / 512 MiB'], ['exit code', '0 (clean)']],
     files: [['/data', 'dump.rdb']] },
 
-  { id: 'pgdata', z: 'images', k: 'v', name: 'pgdata', meta: '1.3G · rw', s: 'none', state: 'mounted', x: 64, y: 760, ip: '/var/lib/postgresql/data',
+  { id: 'pgdata', z: 'images', k: 'v', name: 'pgdata', meta: '1.3G · rw', s: 'none', state: 'mounted', x: 56, y: 790, ip: '/var/lib/postgresql/data',
     stats: [['driver', 'virtiofs'], ['size', '1.3 GiB'], ['mode', 'read-write'], ['attached', 'postgres']],
     files: [['/', 'PG_VERSION base/ global/ pg_wal/']] },
-  { id: 'cfg', z: 'images', k: 'v', name: 'app-config', meta: 'ro', s: 'none', state: 'mounted', x: 222, y: 760, ip: '/etc/app',
+  { id: 'cfg', z: 'images', k: 'v', name: 'app-config', meta: 'ro · ×2', s: 'none', state: 'mounted', x: 214, y: 790, ip: '/etc/app',
     stats: [['driver', 'virtiofs'], ['size', '24 KiB'], ['mode', 'read-only'], ['attached', 'web-api, worker']],
     files: [['/', 'config.yaml routes.json']] },
 
@@ -612,7 +631,7 @@ const SEED_NODES = [
     logs: [['13:45:40', 'connecting to redis://192.168.64.14:6379'], ['13:45:45', 'FATAL dial tcp: connection refused'], ['13:45:45', 'process exited with code 1 (backoff 40s)']],
     stats: [['restarts', '4 (backoff 40s)'], ['exit code', '1'], ['last up', '5s'], ['memory', '0 B']],
     files: [['/app', 'queued config.toml']] },
-  { id: 'ledger', z: 'images', k: 'v', name: 'ledger-wal', meta: '420M · rw', s: 'none', state: 'mounted', x: 364, y: 760, ip: '/var/lib/ledger',
+  { id: 'ledger', z: 'images', k: 'v', name: 'ledger-wal', meta: '420M · rw', s: 'none', state: 'mounted', x: 378, y: 790, ip: '/var/lib/ledger',
     stats: [['driver', 'virtiofs'], ['size', '420 MiB'], ['mode', 'read-write'], ['attached', 'billing']],
     files: [['/', 'wal.log checkpoint.dat']] },
 
@@ -633,25 +652,25 @@ const SEED_NODES = [
     stats: [['cpu', '0.00 / 4 cores'], ['memory', '184 MiB / 8 GiB'], ['pods', '0 scheduled'], ['role', 'worker']],
     files: [['/var/log', 'kubelet.log containerd.log']] },
 
-  { id: 'i1', z: 'images', k: 'i', name: 'web-api:dev', meta: '182M', s: 'none', state: 'in use', x: 64, y: 676, ip: 'sha256:8f41c9a2',
+  { id: 'i1', z: 'images', k: 'i', name: 'web-api:dev', meta: '182M', s: 'none', state: 'in use', x: 56, y: 676, ip: 'sha256:8f41c9a2',
     stats: [['size', '182 MiB'], ['arch', 'linux/arm64'], ['used by', 'web-api'], ['created', '14m ago']],
     files: [['layers', '6 layers (14 cached)']] },
-  { id: 'i2', z: 'images', k: 'i', name: 'postgres:17', meta: '438M', s: 'none', state: 'in use', x: 264, y: 676, ip: 'sha256:2d94e1b0',
+  { id: 'i2', z: 'images', k: 'i', name: 'postgres:17', meta: '438M', s: 'none', state: 'in use', x: 230, y: 676, ip: 'sha256:2d94e1b0',
     stats: [['size', '438 MiB'], ['arch', 'linux/arm64'], ['used by', 'postgres'], ['created', '6d ago']],
     files: [['layers', '14 layers']] },
-  { id: 'i3', z: 'images', k: 'i', name: 'redis:7', meta: '42M', s: 'none', state: 'in use', x: 468, y: 676, ip: 'sha256:6c01ab8e',
+  { id: 'i3', z: 'images', k: 'i', name: 'redis:7', meta: '42M', s: 'none', state: 'in use', x: 404, y: 676, ip: 'sha256:6c01ab8e',
     stats: [['size', '42 MiB'], ['arch', 'linux/arm64'], ['used by', 'redis'], ['created', '12d ago']],
     files: [['layers', '7 layers']] },
-  { id: 'i4', z: 'images', k: 'i', name: 'kindest/node', meta: '1.0G', s: 'none', state: 'in use', x: 626, y: 676, ip: 'sha256:91e74fa3',
+  { id: 'i4', z: 'images', k: 'i', name: 'kindest/node', meta: '1.0G', s: 'none', state: 'in use', x: 546, y: 676, ip: 'sha256:91e74fa3',
     stats: [['size', '1.04 GiB'], ['arch', 'linux/arm64'], ['used by', 'cluster-dev'], ['created', '9d ago']],
     files: [['layers', '9 layers (shared store)']] },
-  { id: 'i5', z: 'images', k: 'i', name: '+9 unused', meta: '2.3G', s: 'none', state: 'unused', reclaimMB: 2355, x: 824, y: 676, ip: 'reclaimable',
+  { id: 'i5', z: 'images', k: 'i', name: '+9 unused', meta: '2.3G', s: 'none', state: 'unused', reclaimMB: 2355, x: 726, y: 676, ip: 'reclaimable',
     stats: [['count', '9 unreferenced images'], ['size', '2.3 GiB reclaimable'], ['command', 'container image prune']],
     files: [['oldest', 'node:20-alpine (38d ago)']] },
-  { id: 'v3', z: 'images', k: 'v', name: 'cache', meta: 'unused · 640M', s: 'none', state: 'unused', reclaimMB: 640, x: 560, y: 760, ip: 'unattached',
+  { id: 'v3', z: 'images', k: 'v', name: 'cache', meta: 'unused · 640M', s: 'none', state: 'unused', reclaimMB: 640, x: 572, y: 790, ip: 'unattached',
     stats: [['driver', 'virtiofs'], ['size', '640 MiB'], ['attached', 'none'], ['status', 'reclaimable']],
     files: [['/', 'npm/ pip/ go-build/']] },
-  { id: 'v4', z: 'images', k: 'v', name: 'tmp-scratch', meta: 'unused · 12M', s: 'none', state: 'unused', reclaimMB: 12, x: 744, y: 760, ip: 'unattached',
+  { id: 'v4', z: 'images', k: 'v', name: 'tmp-scratch', meta: 'unused · 12M', s: 'none', state: 'unused', reclaimMB: 12, x: 754, y: 790, ip: 'unattached',
     stats: [['driver', 'virtiofs'], ['size', '12 MiB'], ['attached', 'none'], ['status', 'reclaimable']],
     files: [['/', 'exports/']] }
 ];
@@ -677,9 +696,9 @@ const SEED_RECENT = [
 const VW = 1440, WW = 1620, WH = 940, MS = 162 / WW;
 const TABS = [['Overview', '1'], ['Logs', '2'], ['Stats', '3'], ['Files', '4'], ['Inspect', '5']];
 const LIST_FILTERS = [['all', 'All'], ['issues', 'Needs attention'], ['running', 'Running'], ['storage', 'Images & volumes']];
-const wOf = (n, showSpark) => n.k === 'p'
+const wOf = (n, showSpark, mountCount) => n.k === 'p'
   ? (54 + n.name.length * 7.1 + (n.meta ? 6 + n.meta.length * 6.3 : 0))
-  : (28 + (n.s !== 'none' ? 12 : 0) + n.name.length * 7.1 + (n.meta ? 8 + n.meta.length * 6.3 : 0) + (showSpark ? 40 : 0));
+  : (28 + (n.s !== 'none' ? 12 : 0) + n.name.length * 7.1 + (n.meta ? 8 + n.meta.length * 6.3 : 0) + (mountCount ? 28 : 0) + (showSpark ? 40 : 0));
 
 function fmtMB(mb) {
   if (mb <= 0) return '0 B';
@@ -827,7 +846,7 @@ class Component extends DCLogic {
       const ref = s.pullRef.trim() || 'alpine:3.21';
       const id = 'img-' + ref.replace(/[^a-z0-9]/gi, '');
       const iNode = {
-        id, z: 'images', k: 'i', name: ref, meta: '8M', s: 'none', state: 'ready', x: 64, y: 844, ip: 'sha256:41f90ce2',
+        id, z: 'images', k: 'i', name: ref, meta: '8M', s: 'none', state: 'ready', x: 56, y: 716, ip: 'sha256:41f90ce2',
         stats: [['size', '8.2 MiB'], ['arch', 'linux/arm64'], ['status', 'pulled just now']],
         files: [['layers', '2 layers']]
       };
@@ -842,7 +861,7 @@ class Component extends DCLogic {
       const ctx = s.buildCtx.trim() || '.';
       const id = 'bld-' + tag.replace(/[^a-z0-9]/gi, '');
       const bNode = {
-        id, z: 'images', k: 'i', name: tag, meta: '184M', s: 'none', state: 'built', x: 260, y: 844, ip: 'sha256:c0a17b84',
+        id, z: 'images', k: 'i', name: tag, meta: '184M', s: 'none', state: 'built', x: 230, y: 716, ip: 'sha256:c0a17b84',
         stats: [['size', '184 MiB'], ['arch', 'linux/arm64'], ['builder', 'BuildKit · 3.4s']],
         files: [['context', ctx]]
       };
@@ -875,28 +894,44 @@ class Component extends DCLogic {
         s.nodes.filter((n) => n.k === 'n').forEach((n) => { connected[n.id] = true; });
       }
     }
-    const chipWidth = (n) => wOf(n, inRegion && !!n.spark && n.s === 'ok');
+    const mountNamesByContainer = {};
+    s.edges.forEach(([a, b, t]) => {
+      if (t !== 'rw' && t !== 'ro') return;
+      const na = byId[a], nb = byId[b];
+      if (!na || !nb) return;
+      if (nb.k === 'c') {
+        if (!mountNamesByContainer[b]) mountNamesByContainer[b] = [];
+        mountNamesByContainer[b].push(na.name);
+      }
+    });
+    const chipWidth = (n) => wOf(n, inRegion && !!n.spark && n.s === 'ok', mountNamesByContainer[n.id] ? mountNamesByContainer[n.id].length : 0);
     const anchorTop = (n) => ({ x: n.x + chipWidth(n) / 2, y: n.y });
     const anchorBot = (n) => ({ x: n.x + chipWidth(n) / 2, y: n.y + 30 });
 
     const wires = [];
     const taps = [];
+    const wireTags = [];
     s.edges.forEach(([a, b, t]) => {
       const na = byId[a], nb = byId[b];
       if (!na || !nb) return;
       const isRel = !hit || (a === hit.id || b === hit.id);
-      if ((t === 'img' || t === 'rw' || t === 'ro') && s.wireMode !== 'all' && !(hit && (a === hit.id || b === hit.id))) return;
+      const isMount = t === 'rw' || t === 'ro';
+      if (t === 'img' && s.wireMode !== 'all' && !(hit && isRel)) return;
+      if (isMount && s.wireMode === 'op' && !(hit && isRel)) return;
       const above = na.y < nb.y;
       const p = above ? anchorBot(na) : anchorTop(na);
       const q = above ? anchorTop(nb) : anchorBot(nb);
       const my = (p.y + q.y) / 2;
       const c = t === 'port' ? 'var(--accent)' : (hit && isRel) ? 'var(--ink)' : 'var(--wire)';
-      const o = hit ? (isRel ? 1 : 0.14) : (t === 'img' ? 0.38 : 0.85);
+      const o = hit ? (isRel ? 1 : 0.14) : (t === 'img' ? 0.38 : isMount ? 0.68 : 0.85);
       const sw = (hit && isRel) ? 1.75 : (t === 'port' ? 1.4 : 1.15);
       wires.push({
         d: 'M' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ' C ' + p.x.toFixed(1) + ' ' + my.toFixed(1) + ', ' + q.x.toFixed(1) + ' ' + my.toFixed(1) + ', ' + q.x.toFixed(1) + ' ' + q.y.toFixed(1),
         c, o, sw, dash: t === 'ro' ? '4 3' : t === 'img' ? '2 4' : ''
       });
+      if (hit && isRel && isMount) {
+        wireTags.push({ x: ((p.x + q.x) / 2).toFixed(1), y: my.toFixed(1), label: t });
+      }
     });
 
     s.nodes.filter((n) => n.k === 'c').forEach((n) => {
@@ -938,6 +973,8 @@ class Component extends DCLogic {
       const bad = n.s === 'bad';
       const showSpark = inRegion && !!n.spark && n.s === 'ok';
       const dimmed = hit && !connected[n.id];
+      const mounts = mountNamesByContainer[n.id] || [];
+      const unused = n.state === 'unused';
       return {
         ...n,
         icon: ICONS[n.k],
@@ -946,16 +983,20 @@ class Component extends DCLogic {
         dot: ST[n.s],
         hasMeta: !!n.meta,
         metaColor: bad ? 'var(--bad)' : 'var(--ink2)',
+        hasMounts: mounts.length > 0,
+        mountCount: String(mounts.length),
         showSpark,
         spark: n.spark || '',
         cls: 'chip k-' + n.k,
         isHost: n.k === 'n' || n.k === 'm' || n.k === 'e',
-        edge: sel ? 'var(--accent)' : bad ? 'var(--badLine)' : n.k === 's' ? 'transparent' : 'var(--border)',
+        hostBarColor: bad ? 'var(--bad)' : sel ? 'var(--accent)' : 'var(--ink2)',
+        bstyle: unused ? 'dashed' : n.k === 's' ? 'dotted' : 'solid',
+        edge: sel ? 'var(--accent)' : bad ? 'var(--badLine)' : 'var(--border)',
         bg: n.k === 'p' || n.k === 'v' ? 'var(--well)' : bad ? 'var(--badSoft)' : n.k === 's' ? 'transparent' : 'var(--surface)',
-        ink: n.s === 'idle' ? 'var(--ink2)' : 'var(--ink)',
-        ring: [sel ? '0 0 0 2px var(--accentSoft)' : '', n.k === 'i' ? '3px 3px 0 -1px var(--canvas), 3px 3px 0 0 ' + (sel ? 'var(--accent)' : 'var(--border)') : ''].filter(Boolean).join(', ') || 'none',
+        ink: n.s === 'idle' || unused ? 'var(--ink2)' : 'var(--ink)',
+        ring: [sel ? '0 0 0 2px var(--accentSoft)' : '', n.k === 'i' ? '3px 3px 0 -1px var(--canvas), 3px 3px 0 0 ' + (sel ? 'var(--accent)' : 'var(--wire)') : ''].filter(Boolean).join(', ') || 'none',
         opacity: dimmed ? 0.42 : 1,
-        aria: KIND_LABEL[n.k] + ' ' + n.name + ', ' + n.state,
+        aria: KIND_LABEL[n.k] + ' ' + n.name + ', ' + n.state + (mounts.length ? ', mounts ' + mounts.join(', ') : ''),
         open: () => this.fly(n.z, n.id),
         openUrl: () => this.setState({ toast: 'Opened http://localhost' + n.name })
       };
@@ -965,6 +1006,7 @@ class Component extends DCLogic {
     const otherNodes = allMapped.filter((n) => n.k !== 'p');
 
     const unusedImgs = s.nodes.filter((n) => n.k === 'i' && n.state === 'unused');
+    const mountedVols = s.nodes.filter((n) => n.k === 'v' && n.state === 'mounted');
     const unusedVols = s.nodes.filter((n) => n.k === 'v' && n.state === 'unused');
     const unusedImgMB = unusedImgs.reduce((a, n) => a + (n.reclaimMB || 0), 0);
     const unusedVolMB = unusedVols.reduce((a, n) => a + (n.reclaimMB || 0), 0);
@@ -981,6 +1023,7 @@ class Component extends DCLogic {
       return {
         ...z,
         net: !!z.net,
+        radius: z.net ? 12 : 10,
         bstyle: z.net ? 'dashed' : 'solid',
         lx: z.x + 10,
         ly: z.y + 8,
@@ -1038,6 +1081,7 @@ class Component extends DCLogic {
       KIND_LABEL[n.k].includes(q)
     )).slice(0, 6).map((n) => ({
       name: n.name,
+      kindShort: KIND_SHORT[n.k],
       meta: n.meta || n.state,
       where: ZONES.find((z) => z.id === n.z).title,
       icon: ICONS[n.k],
@@ -1070,6 +1114,7 @@ class Component extends DCLogic {
         count: mem.length,
         members: mem.map((n) => ({
           name: n.name,
+          kindShort: KIND_SHORT[n.k],
           state: n.meta || n.state,
           icon: ICONS[n.k],
           iconColor: n.k === 'p' ? 'var(--accent)' : n.s === 'bad' ? 'var(--bad)' : 'var(--ink2)',
@@ -1214,7 +1259,9 @@ class Component extends DCLogic {
       issueItems,
       transform: 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + k.toFixed(3) + ')',
       zoomPct: Math.round(k * 100) + '%',
-      zones, portNodes, otherNodes, wires, buses, taps,
+      zones, portNodes, otherNodes, wires, buses, taps, wireTags,
+      storageSubOpacity: hit && hit.z !== 'images' && !s.nodes.some((m) => m.z === 'images' && connected[m.id]) ? 0.45 : 1,
+      volumesSubLabel: 'Volumes · ' + mountedVols.length + ' mounted (solid)' + (unusedVols.length ? ' · ' + unusedVols.length + ' unused (dashed)' : ''),
       results, hasResults: results.length > 0, query: s.query,
       showMap: !s.list, listOn: s.list, listBtnLabel: s.list ? 'Chart' : 'List',
       listPadRight: hit ? '414px' : '20px',
@@ -1227,8 +1274,10 @@ class Component extends DCLogic {
       listZones,
       listSummary: totalShownList + ' of ' + s.nodes.length + ' resources',
       wireOpCls: seg(s.wireMode === 'op'),
+      wireMountsCls: seg(s.wireMode === 'mounts'),
       wireAllCls: seg(s.wireMode === 'all'),
       setWireOp: () => this.setState({ wireMode: 'op' }),
+      setWireMounts: () => this.setState({ wireMode: 'mounts' }),
       setWireAll: () => this.setState({ wireMode: 'all' }),
       view: {
         x: Math.max(0, Math.min(162, (-tx / k) * MS)).toFixed(1),
