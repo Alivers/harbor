@@ -26,7 +26,7 @@ struct SwitchboardHeader: View {
             Spacer(minLength: 4)
 
             commandInputField(query: $bindable.commandQuery)
-                .frame(minWidth: 190, maxWidth: 440)
+                .frame(minWidth: 150, maxWidth: 420)
                 .layoutPriority(1)
 
             Spacer(minLength: 4)
@@ -65,6 +65,7 @@ struct SwitchboardHeader: View {
                 }
             }
             .buttonStyle(SBButtonStyle(tone: .danger))
+            .fixedSize()
             .help("Jump to first active fault")
             .accessibilityIdentifier("header.faultBadge")
         } else {

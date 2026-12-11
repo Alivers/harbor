@@ -103,8 +103,8 @@ struct SwitchboardColumnsView: View {
         let r = railWidth
         switch (store.col1Collapsed, store.col2Collapsed, store.col3Collapsed) {
         case (false, false, false):
-            let c1 = max(440, floor(w * 0.44))
-            let c2 = max(270, floor(w * 0.25))
+            let c1 = max(440, floor(w * 0.43))
+            let c2 = max(270, floor(w * 0.27))
             let c3 = max(300, w - c1 - c2)
             return (c1, c2, c3)
         case (false, true, false):
@@ -823,10 +823,12 @@ private struct ClusterCardView: View {
                     .disabled(busy)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text(cluster.stateText)
                     .font(SBFont.monoSmallMedium)
                     .foregroundStyle(stateColor)
+                    .lineLimit(1)
+                    .fixedSize()
                 if cluster.sharedImageStore {
                     SBTag(text: "SHARED STORE")
                 }
@@ -834,6 +836,7 @@ private struct ClusterCardView: View {
                     Text(cluster.kubernetesVersion)
                         .font(SBFont.monoSmall)
                         .foregroundStyle(Color.sbInk2)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -950,7 +953,7 @@ private struct ClusterNodeRow: View {
                     .font(SBFont.monoSmall)
                     .foregroundStyle(faulted ? Color.sbBad : Color.sbInk2)
                     .lineLimit(1)
-                    .padding(.leading, 18)
+                    .padding(.leading, 4)
             }
 
             if let rel = vis.relation {
