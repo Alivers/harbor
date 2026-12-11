@@ -157,6 +157,7 @@ public struct NetworkRecord: Identifiable, Hashable, Sendable {
 public struct VolumeRecord: Identifiable, Hashable, Sendable {
     public var name: String
     public var driver: String
+    public var format: String
     public var source: String
     public var sizeBytes: Int64?
     public var options: [String]
@@ -165,12 +166,22 @@ public struct VolumeRecord: Identifiable, Hashable, Sendable {
 
     public var sizeLabel: String {
         if let sizeBytes, sizeBytes > 0 { return SystemDiskUsage.formatCompact(sizeBytes) }
-        return "virtiofs"
+        return driver.isEmpty ? "local" : driver
     }
 
-    public init(name: String, driver: String = "local", source: String = "", sizeBytes: Int64? = nil,
+    /// Column 03 section heading derived from the volume drivers reported by `container volume list`.
+    /// Uses `VOLUMES · <DRIVER>` when all volumes share one driver (e.g. `VOLUMES · LOCAL`), or `VOLUMES` if empty/mixed.
+    public static func sectionHeader(for volumes: [VolumeRecord]) -> String {
+        let drivers = Set(volumes.map { $0.driver.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+        if drivers.count == 1, let only = drivers.first {
+            return "VOLUMES · \(only.uppercased())"
+        }
+        return "VOLUMES"
+    }
+
+    public init(name: String, driver: String = "local", format: String = "", source: String = "", sizeBytes: Int64? = nil,
                 options: [String] = [], labels: [String: String] = [:]) {
-        self.name = name; self.driver = driver; self.source = source
+        self.name = name; self.driver = driver; self.format = format; self.source = source
         self.sizeBytes = sizeBytes; self.options = options; self.labels = labels
     }
 
@@ -183,6 +194,7 @@ public struct VolumeRecord: Identifiable, Hashable, Sendable {
             let row = outer["configuration"] as? [String: Any] ?? outer
             guard let name = (row["name"] as? String) ?? (outer["id"] as? String) else { return nil }
             let driver = (row["driver"] as? String) ?? (row["format"] as? String) ?? "local"
+            let format = (row["format"] as? String) ?? ""
             let source = (row["source"] as? String) ?? ""
             let size = (row["sizeInBytes"] as? NSNumber)?.int64Value ?? (row["size"] as? NSNumber)?.int64Value
             let options: [String]
@@ -192,7 +204,7 @@ public struct VolumeRecord: Identifiable, Hashable, Sendable {
                 options = row["options"] as? [String] ?? []
             }
             let labels = row["labels"] as? [String: String] ?? [:]
-            return VolumeRecord(name: name, driver: driver, source: source, sizeBytes: size, options: options, labels: labels)
+            return VolumeRecord(name: name, driver: driver, format: format, source: source, sizeBytes: size, options: options, labels: labels)
         }
     }
 
@@ -558,7 +570,7 @@ public struct SwitchboardVolumeSummary: Equatable, Sendable {
             for mount in ctr.details?.mounts ?? [] where mount.kind == "volume" && !mount.source.isEmpty {
                 allNames.insert(mount.source)
                 if recordByName[mount.source] == nil {
-                    recordByName[mount.source] = VolumeRecord(name: mount.source, driver: "virtiofs")
+                    recordByName[mount.source] = VolumeRecord(name: mount.source, driver: "local")
                 }
                 refsByVol[mount.source, default: []].append(
                     MountRef(containerID: ctr.id, containerName: ctr.name, readOnly: mount.readOnly, destination: mount.destination)
@@ -1502,5 +1514,117 @@ public enum SwitchboardCommandParser {
         }
 
         return nil
+    }
+}
+
+// MARK: - Engine-Offline State Reset, Poll Tiers, and ⌘K Dropdown Navigation
+
+/// Snapshot of daemon-owned Apple Container runtime state. Calling `offlineReset()` clears live resources
+/// and marks builder/system status offline whenever the engine stops or the CLI is missing so no stale
+/// green "running" indicators remain across header segments, pinned tabs, or columns.
+public struct SwitchboardDaemonState: Equatable, Sendable {
+    public var containers: [ContainerRow]
+    public var images: [ImageRow]
+    public var networks: [NetworkRecord]
+    public var volumes: [VolumeRecord]
+    public var clusters: [ClusterRecord]
+    public var clusterNodeSpecs: [String: String]
+    public var machines: [MachineRecord]
+    public var builderStatus: BuilderStatus?
+    public var systemStatus: SystemStatusInfo?
+
+    public init(
+        containers: [ContainerRow] = [],
+        images: [ImageRow] = [],
+        networks: [NetworkRecord] = [],
+        volumes: [VolumeRecord] = [],
+        clusters: [ClusterRecord] = [],
+        clusterNodeSpecs: [String: String] = [:],
+        machines: [MachineRecord] = [],
+        builderStatus: BuilderStatus? = nil,
+        systemStatus: SystemStatusInfo? = nil
+    ) {
+        self.containers = containers; self.images = images; self.networks = networks; self.volumes = volumes
+        self.clusters = clusters; self.clusterNodeSpecs = clusterNodeSpecs; self.machines = machines
+        self.builderStatus = builderStatus; self.systemStatus = systemStatus
+    }
+
+    /// True if any daemon-owned resource still reports a running state.
+    public var hasAnyRunningState: Bool {
+        containers.contains(where: \.running)
+            || clusters.contains(where: { $0.state == .running || $0.nodes.contains(where: \.running) })
+            || machines.contains(where: \.running)
+            || builderStatus?.running == true
+            || systemStatus?.status.lowercased() == "running"
+    }
+
+    /// Returns a clean offline state when the Apple Container engine is stopped or the CLI is missing.
+    public static func offlineReset() -> SwitchboardDaemonState {
+        SwitchboardDaemonState()
+    }
+}
+
+/// Polling tier defining the exact read-only `container` CLI commands executed per refresh mode.
+public enum SwitchboardPollTier: Equatable, Sendable {
+    /// Window inactive with menu bar extra enabled (every 30 s): engine reachability and container list only.
+    case backgroundMenuBar
+    /// Window active (every 6 s): fast runtime resources shown across Switchboard columns.
+    case activeFast
+    /// Window active (every 45 s or on-demand): fast resources plus secondary system/host/machine/node reads.
+    case activeFull
+
+    public var commandPaths: [[String]] {
+        switch self {
+        case .backgroundMenuBar:
+            return [["list", "--all", "--format", "json"]]
+        case .activeFast:
+            return [
+                ["list", "--all", "--format", "json"],
+                ["image", "list", "--format", "json"],
+                ["network", "list", "--format", "json"],
+                ["volume", "list", "--format", "json"],
+                ["cluster", "list", "--format", "json"],
+                ["stats", "--format", "json", "--no-stream"]
+            ]
+        case .activeFull:
+            return Self.activeFast.commandPaths + [
+                ["system", "df", "--format", "json"],
+                ["system", "status", "--format", "json"],
+                ["builder", "status", "--format", "json"],
+                ["registry", "list", "--format", "json"],
+                ["system", "dns", "list", "--format", "json"],
+                ["system", "property", "list", "--format", "json"],
+                ["machine", "list", "--format", "json"],
+                ["cluster", "list", "--nodes"]
+            ]
+        }
+    }
+
+    public var readsAuxiliaryResources: Bool {
+        self != .backgroundMenuBar
+    }
+}
+
+/// Pure wrap-around keyboard selection index helper for the inline `⌘K` command dropdown.
+public enum SwitchboardDropdownSelection {
+    public enum Step: Equatable, Sendable { case up, down }
+
+    /// Advances `current` within `0..<count` with wrap-around; returns `nil` when `count <= 0`.
+    public static func move(current: Int?, step: Step, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        switch step {
+        case .down:
+            guard let current, (0..<count).contains(current) else { return 0 }
+            return (current + 1) % count
+        case .up:
+            guard let current, (0..<count).contains(current) else { return count - 1 }
+            return (current - 1 + count) % count
+        }
+    }
+
+    /// Clamps an existing selection when the visible item count changes (returns `nil` when empty).
+    public static func clamp(_ current: Int?, count: Int) -> Int? {
+        guard count > 0, let current else { return nil }
+        return min(max(current, 0), count - 1)
     }
 }

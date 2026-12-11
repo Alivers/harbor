@@ -944,6 +944,62 @@ final class HarborCoreTests {
         XCTAssertEqual(ClusterRecord.shortNodeName("cluster-dev", in: "cluster-dev"), "cluster-dev")
         XCTAssertEqual(ClusterRecord.shortNodeName("cluster-dev-worker-1", in: "cluster-dev"), "worker-1")
     }
+    func testSwitchboardOfflineResetPollTiersAndDropdownSelection() throws {
+        // 1) Named volume metadata: driver/format from 1.7.1, never "virtiofs" fallback.
+        let localVol = VolumeRecord(name: "pgdata", driver: "local", format: "ext4")
+        XCTAssertEqual(localVol.sizeLabel, "local")
+        XCTAssertEqual(VolumeRecord(name: "custom", driver: "nfs").sizeLabel, "nfs")
+        XCTAssertEqual(VolumeRecord.sectionHeader(for: [localVol]), "VOLUMES · LOCAL")
+        XCTAssertEqual(VolumeRecord.sectionHeader(for: [localVol, VolumeRecord(name: "other", driver: "nfs")]), "VOLUMES")
+        XCTAssertEqual(VolumeRecord.sectionHeader(for: []), "VOLUMES")
+        let parsedVol = try XCTUnwrap(try VolumeRecord.parseJSON(#"[{"id":"pgdata","configuration":{"name":"pgdata","driver":"local","format":"ext4","source":"/vols/pgdata/volume.img"}}]"#).first)
+        XCTAssertEqual(parsedVol.driver, "local")
+        XCTAssertEqual(parsedVol.format, "ext4")
+        XCTAssertEqual(parsedVol.sizeLabel, "local")
+
+        // 2) Engine-stopped / CLI-missing offline reset clears all daemon-owned running state.
+        let live = SwitchboardDaemonState(
+            containers: [ContainerRow(id: "web", name: "web", image: "nginx", state: "running", status: "", ports: "")],
+            images: [ImageRow(reference: "nginx:alpine", repository: "nginx", tag: "alpine", digest: "sha256:1", size: "40M")],
+            networks: [NetworkRecord(name: "backend", subnet: "192.168.65.0/24")],
+            volumes: [localVol],
+            clusters: [ClusterRecord(name: "dev", kubernetesVersion: "v1.35.5", state: .running, nodes: [.init(name: "dev", roles: ["control-plane"], state: "running")])],
+            clusterNodeSpecs: ["dev": "4 CPU · 4 GB"],
+            machines: [MachineRecord(name: "ubuntu", state: "running", ip: "192.168.67.5")],
+            builderStatus: BuilderStatus(id: "buildkit", state: "running"),
+            systemStatus: SystemStatusInfo(status: "running")
+        )
+        XCTAssertTrue(live.hasAnyRunningState)
+        let offline = SwitchboardDaemonState.offlineReset()
+        XCTAssertFalse(offline.hasAnyRunningState)
+        XCTAssertTrue(offline.containers.isEmpty && offline.images.isEmpty && offline.networks.isEmpty && offline.volumes.isEmpty)
+        XCTAssertTrue(offline.clusters.isEmpty && offline.clusterNodeSpecs.isEmpty && offline.machines.isEmpty)
+        XCTAssertNil(offline.builderStatus)
+        XCTAssertNil(offline.systemStatus)
+
+        // 3) 30 s background menu-bar poll reads ONLY the container list (engine state + containers).
+        XCTAssertEqual(SwitchboardPollTier.backgroundMenuBar.commandPaths, [["list", "--all", "--format", "json"]])
+        XCTAssertFalse(SwitchboardPollTier.backgroundMenuBar.readsAuxiliaryResources)
+        XCTAssertTrue(SwitchboardPollTier.activeFast.readsAuxiliaryResources)
+        XCTAssertTrue(SwitchboardPollTier.activeFast.commandPaths.contains(["image", "list", "--format", "json"]))
+        XCTAssertTrue(SwitchboardPollTier.activeFull.commandPaths.contains(["system", "df", "--format", "json"]))
+        XCTAssertTrue(SwitchboardPollTier.activeFull.commandPaths.contains(["cluster", "list", "--nodes"]))
+
+        // 4) ⌘K dropdown selection wraps cleanly in both directions and clamps on count shrink.
+        XCTAssertNil(SwitchboardDropdownSelection.move(current: nil, step: .down, count: 0))
+        XCTAssertNil(SwitchboardDropdownSelection.move(current: 0, step: .up, count: 0))
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: nil, step: .down, count: 3), 0)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: 0, step: .down, count: 3), 1)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: 2, step: .down, count: 3), 0)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: nil, step: .up, count: 3), 2)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: 0, step: .up, count: 3), 2)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: 2, step: .up, count: 3), 1)
+        XCTAssertEqual(SwitchboardDropdownSelection.move(current: 99, step: .down, count: 3), 0)
+        XCTAssertEqual(SwitchboardDropdownSelection.clamp(5, count: 3), 2)
+        XCTAssertEqual(SwitchboardDropdownSelection.clamp(1, count: 3), 1)
+        XCTAssertNil(SwitchboardDropdownSelection.clamp(1, count: 0))
+        XCTAssertNil(SwitchboardDropdownSelection.clamp(nil, count: 3))
+    }
 }
 
 final class Chunks: @unchecked Sendable {
@@ -1009,6 +1065,7 @@ func XCTAssertNoThrow<T>(_ expression: @autoclosure () throws -> T) {
         try suite.testSwitchboardDestructiveAndInteractiveCLI()
         try suite.testSwitchboardRunPortsAndEmptyKubeconfig()
         try suite.testSwitchboardReviewEdgeCases()
-        print("PASS: 37 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig, switchboard review edge cases")
+        try suite.testSwitchboardOfflineResetPollTiersAndDropdownSelection()
+        print("PASS: 38 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig, switchboard review edge cases, switchboard offline reset / poll tiers / dropdown selection")
     }
 }
