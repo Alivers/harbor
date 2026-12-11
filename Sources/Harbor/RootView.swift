@@ -9,14 +9,12 @@ struct RootView: View {
 
     private var commandDropdownVisible: Bool {
         guard !store.commandDropdownDismissed else { return false }
-        let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if q.isEmpty { return store.commandStartersOpen }
-        return store.parsedCommand != nil
-            || !CommandDropdownSearch.matchingResources(query: q, store: store).isEmpty
-            || !CommandDropdownSearch.matchingOperations(query: q).isEmpty
+        return !CommandDropdownSearch.entries(store: store).isEmpty
     }
 
     var body: some View {
+        let modalPresented = store.sheet != nil || store.confirmation != nil
+        let confirmPresented = store.confirmation != nil
         GeometryReader { geo in
             ZStack {
                 VStack(spacing: 0) {
@@ -35,14 +33,18 @@ struct RootView: View {
                     SeamTraceBar()
                     WorkbenchDeckView(availableHeight: geo.size.height)
                 }
+                .disabled(modalPresented)
+                .allowsHitTesting(!modalPresented)
+                .accessibilityHidden(modalPresented)
 
                 // Click-outside dismissal layer for Host Fabric popover and Command dropdown
-                if store.hostPopoverOpen || commandDropdownVisible {
+                if !modalPresented && (store.hostPopoverOpen || commandDropdownVisible) {
                     Color.clear
                         .contentShape(.rect)
                         .onTapGesture {
                             store.hostPopoverOpen = false
                             store.commandStartersOpen = false
+                            store.commandSelectedIndex = nil
                             if !store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 // Dismiss the dropdown while keeping the live Switchboard filter active.
                                 store.commandDropdownDismissed = true
@@ -51,7 +53,7 @@ struct RootView: View {
                         .zIndex(20)
                 }
 
-                if store.hostPopoverOpen {
+                if !modalPresented && store.hostPopoverOpen {
                     HostFabricPopover()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(.leading, 96)
@@ -60,7 +62,7 @@ struct RootView: View {
                         .zIndex(25)
                 }
 
-                if commandDropdownVisible {
+                if !modalPresented && commandDropdownVisible {
                     CommandDropdownOverlay()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .padding(.top, 42)
@@ -69,7 +71,10 @@ struct RootView: View {
                 }
 
                 if let route = store.sheet {
-                    SwitchboardModalOverlay(route: route)
+                    SwitchboardModalOverlay(route: route, obscuredByConfirmation: confirmPresented)
+                        .disabled(confirmPresented)
+                        .allowsHitTesting(!confirmPresented)
+                        .accessibilityHidden(confirmPresented)
                         .transition(.opacity)
                         .zIndex(35)
                 }
@@ -106,6 +111,8 @@ struct RootView: View {
 private struct SwitchboardModalOverlay: View {
     @Environment(Store.self) private var store
     let route: SheetRoute
+    let obscuredByConfirmation: Bool
+    @FocusState private var closeButtonFocused: Bool
 
     var body: some View {
         GeometryReader { geo in
@@ -115,12 +122,14 @@ private struct SwitchboardModalOverlay: View {
                     .onTapGesture {
                         if route.dismissesOnBackdropTap { store.dismissSheet() }
                     }
+                    .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
                         Image(systemName: route.icon)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color.sbAccent)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(route.title)
                                 .font(SBFont.wordmark)
@@ -132,10 +141,7 @@ private struct SwitchboardModalOverlay: View {
                             }
                         }
                         Spacer()
-                        Button("ESC ×") { store.dismissSheet() }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                            .accessibilityLabel("Close")
-                            .accessibilityIdentifier("modal.close")
+                        closeButton
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(Color.sbWell)
@@ -155,9 +161,35 @@ private struct SwitchboardModalOverlay: View {
                 .shadow(color: Color.sbShadow, radius: 24, y: 12)
                 .contentShape(.rect)
                 .onExitCommand { store.dismissSheet() }
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("modal.container")
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .onAppear {
+                Task { @MainActor in closeButtonFocused = true }
+            }
+            .onChange(of: route.id) { _, _ in
+                Task { @MainActor in closeButtonFocused = true }
+            }
+            .onChange(of: obscuredByConfirmation) { wasObscured, nowObscured in
+                if wasObscured && !nowObscured {
+                    Task { @MainActor in closeButtonFocused = true }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var closeButton: some View {
+        let base = Button("ESC ×") { store.dismissSheet() }
+            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            .focused($closeButtonFocused)
+            .accessibilityLabel("Close")
+            .accessibilityIdentifier("modal.close")
+        if route.dismissesOnBackdropTap {
+            base.keyboardShortcut(.cancelAction)
+        } else {
+            base
         }
     }
 }
@@ -262,6 +294,7 @@ private struct SheetView: View {
 private struct SwitchboardConfirmOverlay: View {
     @Environment(Store.self) private var store
     let request: ConfirmationRequest
+    @FocusState private var cancelFocused: Bool
 
     var body: some View {
         let edgeColor: Color = request.destructive ? .sbBadLine : .sbAccentLine
@@ -269,6 +302,7 @@ private struct SwitchboardConfirmOverlay: View {
             Color.sbScrim
                 .ignoresSafeArea()
                 .onTapGesture { store.dismissConfirmation() }
+                .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 12) {
@@ -293,6 +327,7 @@ private struct SwitchboardConfirmOverlay: View {
                     Spacer()
                     Button("Cancel", role: .cancel) { store.dismissConfirmation() }
                         .buttonStyle(SBButtonStyle(tone: .normal))
+                        .focused($cancelFocused)
                         .keyboardShortcut(.cancelAction)
                     Button(request.confirmTitle) {
                         let run = request.action
@@ -315,7 +350,11 @@ private struct SwitchboardConfirmOverlay: View {
             .shadow(color: Color.sbShadow, radius: 22, y: 10)
             .contentShape(.rect)
             .onExitCommand { store.dismissConfirmation() }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("confirm.overlay")
+        }
+        .onAppear {
+            Task { @MainActor in cancelFocused = true }
         }
     }
 }

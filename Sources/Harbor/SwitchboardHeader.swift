@@ -104,21 +104,24 @@ struct SwitchboardHeader: View {
                 .focused($commandFocused)
                 .onChange(of: store.commandQuery) { _, newVal in
                     store.commandDropdownDismissed = false
+                    store.commandSelectedIndex = nil
                     if !newVal.isEmpty { store.hostPopoverOpen = false }
                 }
-                .onSubmit { submitCommandBar() }
-                .onExitCommand {
-                    store.commandQuery = ""
-                    store.commandStartersOpen = false
-                    store.commandDropdownDismissed = false
-                    commandFocused = false
+                .onKeyPress(.downArrow) { moveCommandSelection(.down) }
+                .onKeyPress(.upArrow) { moveCommandSelection(.up) }
+                .onKeyPress(.escape) {
+                    closeCommandDropdown()
+                    return .handled
                 }
+                .onSubmit { submitCommandBar() }
+                .onExitCommand { closeCommandDropdown() }
                 .accessibilityIdentifier("header.commandInput")
             if !store.commandQuery.isEmpty {
                 Button {
                     store.commandQuery = ""
                     store.commandStartersOpen = false
                     store.commandDropdownDismissed = false
+                    store.commandSelectedIndex = nil
                 } label: {
                     Text("×")
                         .font(SBFont.bodyMedium)
@@ -132,6 +135,7 @@ struct SwitchboardHeader: View {
             Button {
                 store.hostPopoverOpen = false
                 store.commandDropdownDismissed = false
+                store.commandSelectedIndex = nil
                 store.commandStartersOpen.toggle()
                 if store.commandStartersOpen { commandFocused = true }
             } label: {
@@ -151,25 +155,51 @@ struct SwitchboardHeader: View {
         }
     }
 
+    private func moveCommandSelection(_ step: SwitchboardDropdownSelection.Step) -> KeyPress.Result {
+        store.hostPopoverOpen = false
+        store.commandDropdownDismissed = false
+        if store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            store.commandStartersOpen = true
+        }
+        let entries = CommandDropdownSearch.entries(store: store)
+        guard !entries.isEmpty else {
+            store.commandSelectedIndex = nil
+            return .ignored
+        }
+        store.commandSelectedIndex = SwitchboardDropdownSelection.move(
+            current: store.commandSelectedIndex,
+            step: step,
+            count: entries.count
+        )
+        return .handled
+    }
+
+    private func closeCommandDropdown() {
+        store.commandStartersOpen = false
+        store.commandSelectedIndex = nil
+        if store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            store.commandDropdownDismissed = false
+        } else {
+            store.commandDropdownDismissed = true
+        }
+        commandFocused = false
+    }
+
     private func submitCommandBar() {
-        if let parsed = store.parsedCommand {
-            store.executeCommand(parsed)
-            commandFocused = false
-            return
+        let entries = CommandDropdownSearch.entries(store: store)
+        guard !entries.isEmpty else { return }
+        let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetIndex: Int? = if let idx = SwitchboardDropdownSelection.clamp(store.commandSelectedIndex, count: entries.count) {
+            idx
+        } else if !q.isEmpty {
+            0
+        } else {
+            nil
         }
-        let hits = CommandDropdownSearch.matchingResources(query: store.commandQuery, store: store)
-        if let first = hits.first {
-            store.focus(first.id, forceTrace: true)
-            commandFocused = false
-            return
-        }
-        let ops = CommandDropdownSearch.matchingOperations(query: store.commandQuery)
-        if let op = ops.first {
-            store.commandQuery = ""
-            store.commandStartersOpen = false
-            commandFocused = false
-            store.present(.operation(NativeRequest(op)))
-        }
+        guard let targetIndex else { return }
+        var keepFocus = false
+        CommandDropdownSearch.activate(entries[targetIndex], store: store, keepFocus: &keepFocus)
+        commandFocused = keepFocus
     }
 
     // MARK: Right Header Pills (Changes, Disk, + New)
@@ -601,18 +631,26 @@ struct CommandDropdownOverlay: View {
     var body: some View {
         let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let parsed = store.parsedCommand
+        let starters = (store.commandStartersOpen && q.isEmpty) ? CommandDropdownSearch.starters(for: store) : []
         let resources = q.isEmpty ? [] : CommandDropdownSearch.matchingResources(query: q, store: store)
         let ops = q.isEmpty ? [] : CommandDropdownSearch.matchingOperations(query: q)
-        let showStarters = store.commandStartersOpen && q.isEmpty
+        let showStarters = !starters.isEmpty
 
-        if parsed != nil || !resources.isEmpty || !ops.isEmpty || showStarters {
+        let parsedIndex = 0
+        let startersOffset = parsed != nil ? 1 : 0
+        let resourcesOffset = startersOffset + starters.count
+        let opsOffset = resourcesOffset + resources.count
+        let totalCount = opsOffset + ops.count
+        let selectedIdx = SwitchboardDropdownSelection.clamp(store.commandSelectedIndex, count: totalCount)
+
+        if totalCount > 0 {
             VStack(alignment: .leading, spacing: 6) {
                 if let parsed {
-                    parsedCard(parsed)
+                    parsedCard(parsed, selected: selectedIdx == parsedIndex)
                 }
 
                 if showStarters {
-                    startersList
+                    startersList(starters: starters, offset: startersOffset, selectedIdx: selectedIdx)
                 }
 
                 if !resources.isEmpty {
@@ -621,8 +659,8 @@ struct CommandDropdownOverlay: View {
                             .font(SBFont.sectionTitle)
                             .foregroundStyle(Color.sbInk2)
                             .padding(.horizontal, 5)
-                        ForEach(resources) { hit in
-                            resourceRow(hit)
+                        ForEach(Array(resources.enumerated()), id: \.element.id) { idx, hit in
+                            resourceRow(hit, selected: selectedIdx == resourcesOffset + idx)
                         }
                     }
                 }
@@ -633,10 +671,12 @@ struct CommandDropdownOverlay: View {
                             .font(SBFont.sectionTitle)
                             .foregroundStyle(Color.sbInk2)
                             .padding(.horizontal, 5)
-                        ForEach(ops) { op in
+                        ForEach(Array(ops.enumerated()), id: \.element.id) { idx, op in
+                            let isSelected = selectedIdx == opsOffset + idx
                             Button {
                                 store.commandQuery = ""
                                 store.commandStartersOpen = false
+                                store.commandSelectedIndex = nil
                                 store.present(.operation(NativeRequest(op)))
                             } label: {
                                 HStack(spacing: 6) {
@@ -654,7 +694,8 @@ struct CommandDropdownOverlay: View {
                                 .padding(.horizontal, 6).frame(height: 26)
                                 .contentShape(.rect)
                             }
-                            .buttonStyle(DropdownRowButtonStyle())
+                            .buttonStyle(DropdownRowButtonStyle(selected: isSelected))
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                 }
@@ -671,7 +712,7 @@ struct CommandDropdownOverlay: View {
         }
     }
 
-    private func parsedCard(_ parsed: SwitchboardCommandParser.Parsed) -> some View {
+    private func parsedCard(_ parsed: SwitchboardCommandParser.Parsed, selected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Text(parsed.title)
@@ -683,6 +724,7 @@ struct CommandDropdownOverlay: View {
                     Button(parsed.buttonLabel) {
                         store.commandQuery = ""
                         store.commandStartersOpen = false
+                        store.commandSelectedIndex = nil
                         store.present(.createCluster)
                     }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
@@ -702,24 +744,19 @@ struct CommandDropdownOverlay: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
-        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(selected ? Color.sbSelected : Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(parsed.requiresConfirmation ? Color.sbBadLine : (parsed.isWarning ? Color.sbWarnLine : Color.sbAccentLine), lineWidth: 1)
+                .strokeBorder(
+                    parsed.requiresConfirmation ? Color.sbBadLine : (parsed.isWarning ? Color.sbWarnLine : (selected ? Color.sbAccent : Color.sbAccentLine)),
+                    lineWidth: selected ? 1.5 : 1
+                )
         }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var startersList: some View {
-        let firstCtr = store.containers.first?.name ?? "web"
-        let starters: [(phrase: String, cli: String)] = [
-            ("run nginx on 8080:80", "container run --detach --name nginx-8080 --publish 8080:80 nginx"),
-            ("logs \(firstCtr)", "container logs -f \(firstCtr)"),
-            ("pull alpine:latest", "container image pull alpine:latest"),
-            ("shell \(firstCtr)", "container exec -it \(firstCtr) /bin/sh"),
-            ("system df", "container system df"),
-            ("kubeconfig", "container cluster write-config")
-        ]
-        return VStack(alignment: .leading, spacing: 3) {
+    private func startersList(starters: [(phrase: String, cli: String)], offset: Int, selectedIdx: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text("Run a command or filter any resource")
                     .font(SBFont.sectionTitle)
@@ -727,16 +764,20 @@ struct CommandDropdownOverlay: View {
                 Spacer()
                 Button("All \(NativeOperation.all.count) CLI") {
                     store.commandStartersOpen = false
+                    store.commandSelectedIndex = nil
                     store.present(.catalog)
                 }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
             .padding(.horizontal, 4)
 
-            ForEach(starters, id: \.phrase) { s in
+            ForEach(Array(starters.enumerated()), id: \.element.phrase) { idx, s in
+                let isSelected = selectedIdx == offset + idx
                 Button {
                     store.commandQuery = s.phrase
                     store.commandStartersOpen = false
+                    store.commandDropdownDismissed = false
+                    store.commandSelectedIndex = 0
                 } label: {
                     HStack(spacing: 8) {
                         Text(s.phrase)
@@ -753,12 +794,13 @@ struct CommandDropdownOverlay: View {
                     .padding(.horizontal, 6).frame(height: 26)
                     .contentShape(.rect)
                 }
-                .buttonStyle(DropdownRowButtonStyle())
+                .buttonStyle(DropdownRowButtonStyle(selected: isSelected))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }
 
-    private func resourceRow(_ hit: CommandDropdownSearch.ResourceHit) -> some View {
+    private func resourceRow(_ hit: CommandDropdownSearch.ResourceHit, selected: Bool) -> some View {
         HStack(spacing: 4) {
             Button {
                 store.focus(hit.id, forceTrace: true)
@@ -780,7 +822,8 @@ struct CommandDropdownOverlay: View {
                 .padding(.horizontal, 5).frame(height: 26)
                 .contentShape(.rect)
             }
-            .buttonStyle(DropdownRowButtonStyle())
+            .buttonStyle(DropdownRowButtonStyle(selected: selected))
+            .accessibilityAddTraits(selected ? .isSelected : [])
 
             if let port = hit.port, let url = hit.portURL {
                 Button("\(port) ↗") {
@@ -812,22 +855,40 @@ struct CommandDropdownOverlay: View {
 }
 
 private struct DropdownRowButtonStyle: ButtonStyle {
+    var selected: Bool = false
+
     func makeBody(configuration: Configuration) -> some View {
-        HoverView(configuration: configuration)
+        HoverView(configuration: configuration, selected: selected)
     }
     private struct HoverView: View {
         let configuration: Configuration
+        let selected: Bool
         @ViewState<Bool> private var hovering = false
         var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
             configuration.label
-                .background(hovering || configuration.isPressed ? Color.sbHover : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .background(
+                    selected ? Color.sbSelected : (hovering || configuration.isPressed ? Color.sbHover : Color.clear),
+                    in: shape
+                )
+                .overlay {
+                    if selected {
+                        shape.strokeBorder(Color.sbAccentLine, lineWidth: 1)
+                    }
+                }
                 .onHover { hovering = $0 }
         }
     }
 }
 
 enum CommandDropdownSearch {
+    enum DropdownItem {
+        case parsed(SwitchboardCommandParser.Parsed)
+        case starter(phrase: String, cli: String)
+        case resource(ResourceHit)
+        case operation(NativeOperation)
+    }
+
     struct ResourceHit: Identifiable {
         let id: SwitchboardResourceID
         let icon: SBIconKind
@@ -838,6 +899,67 @@ enum CommandDropdownSearch {
         let portURL: URL?
         let canLogs: Bool
         let canShell: Bool
+    }
+
+    @MainActor
+    static func starters(for store: Store) -> [(phrase: String, cli: String)] {
+        let firstCtr = store.containers.first?.name ?? "web"
+        return [
+            ("run nginx on 8080:80", "container run --detach --name nginx-8080 --publish 8080:80 nginx"),
+            ("logs \(firstCtr)", "container logs -f \(firstCtr)"),
+            ("pull alpine:latest", "container image pull alpine:latest"),
+            ("shell \(firstCtr)", "container exec -it \(firstCtr) /bin/sh"),
+            ("system df", "container system df"),
+            ("kubeconfig", "container cluster write-config")
+        ]
+    }
+
+    @MainActor
+    static func entries(store: Store) -> [DropdownItem] {
+        let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var items: [DropdownItem] = []
+        if let parsed = store.parsedCommand {
+            items.append(.parsed(parsed))
+        }
+        if store.commandStartersOpen && q.isEmpty {
+            items += starters(for: store).map { .starter(phrase: $0.phrase, cli: $0.cli) }
+        }
+        if !q.isEmpty {
+            items += matchingResources(query: q, store: store).map(DropdownItem.resource)
+            items += matchingOperations(query: q).map(DropdownItem.operation)
+        }
+        return items
+    }
+
+    @MainActor
+    static func activate(_ item: DropdownItem, store: Store, keepFocus: inout Bool) {
+        switch item {
+        case .parsed(let parsed):
+            keepFocus = false
+            if parsed.action == .noClusters {
+                store.commandQuery = ""
+                store.commandStartersOpen = false
+                store.commandSelectedIndex = nil
+                store.present(.createCluster)
+            } else {
+                store.executeCommand(parsed)
+            }
+        case .starter(let phrase, _):
+            store.commandQuery = phrase
+            store.commandStartersOpen = false
+            store.commandDropdownDismissed = false
+            store.commandSelectedIndex = 0
+            keepFocus = true
+        case .resource(let hit):
+            keepFocus = false
+            store.focus(hit.id, forceTrace: true)
+        case .operation(let op):
+            keepFocus = false
+            store.commandQuery = ""
+            store.commandStartersOpen = false
+            store.commandSelectedIndex = nil
+            store.present(.operation(NativeRequest(op)))
+        }
     }
 
     @MainActor
