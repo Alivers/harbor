@@ -1,0 +1,1597 @@
+import SwiftUI
+import AppKit
+import HarborCore
+
+// MARK: - Three-Column Fluid Switchboard Body + Non-Overlapping Toast
+
+struct SwitchboardColumnsView: View {
+    @Environment(Store.self) private var store
+
+    private let railWidth: CGFloat = 38
+
+    var body: some View {
+        GeometryReader { geo in
+            let widths = computeColumnWidths(total: geo.size.width)
+            ZStack(alignment: .bottomTrailing) {
+                HStack(spacing: 0) {
+                    if store.col1Collapsed {
+                        CollapsedColumnRail(
+                            label: "01 · Containers (\(store.containers.count))",
+                            expandGlyph: "»",
+                            hasFault: store.containers.contains { SwitchboardFault.isFaultedState($0.state) },
+                            trailingDivider: true
+                        ) { store.toggleColumn(1) }
+                            .frame(width: railWidth)
+                    } else {
+                        Column01NetworksContainers()
+                            .frame(width: widths.c1)
+                            .overlay(alignment: .trailing) {
+                                Rectangle().fill(Color.sbDivider).frame(width: 1)
+                            }
+                    }
+
+                    if store.col2Collapsed {
+                        CollapsedColumnRail(
+                            label: "02 · Clusters & VMs",
+                            expandGlyph: "»",
+                            hasFault: store.clusters.contains { $0.state == .degraded },
+                            trailingDivider: true
+                        ) { store.toggleColumn(2) }
+                            .frame(width: railWidth)
+                    } else {
+                        Column02ClustersMachines()
+                            .frame(width: widths.c2)
+                            .overlay(alignment: .trailing) {
+                                Rectangle().fill(Color.sbDivider).frame(width: 1)
+                            }
+                    }
+
+                    if store.col3Collapsed {
+                        CollapsedColumnRail(
+                            label: "03 · Volumes & Images",
+                            expandGlyph: "«",
+                            hasFault: false,
+                            trailingDivider: false
+                        ) { store.toggleColumn(3) }
+                            .frame(width: railWidth)
+                    } else {
+                        Column03VolumesImages()
+                            .frame(width: widths.c3)
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .background(Color.sbCanvas)
+
+                // Toast lives inside the columns container, structurally above the 29 pt Trace/Shapes bar.
+                if let toast = store.toastMessage {
+                    HStack(spacing: 8) {
+                        Circle().fill(Color.sbAccent).frame(width: 7, height: 7)
+                        Text(toast)
+                            .font(SBFont.button)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        Button {
+                            store.clearToast()
+                        } label: {
+                            Text("×")
+                                .font(SBFont.bodyMedium)
+                                .foregroundStyle(Color.sbInk2)
+                                .padding(.horizontal, 3)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss status message")
+                    }
+                    .padding(.horizontal, 11).padding(.vertical, 6)
+                    .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.sbAccentLine, lineWidth: 1)
+                    }
+                    .shadow(color: Color.sbShadow, radius: 14, y: 6)
+                    .padding(.trailing, 14).padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .accessibilityIdentifier("switchboard.toast")
+                }
+            }
+        }
+    }
+
+    /// Column 03 is generously wider than Column 02 at 1440 (and 1280), and absorbs all freed width when Column 02 collapses.
+    private func computeColumnWidths(total: CGFloat) -> (c1: CGFloat, c2: CGFloat, c3: CGFloat) {
+        let w = max(total, 600)
+        let r = railWidth
+        switch (store.col1Collapsed, store.col2Collapsed, store.col3Collapsed) {
+        case (false, false, false):
+            let c1 = max(440, floor(w * 0.44))
+            let c2 = max(270, floor(w * 0.25))
+            let c3 = max(300, w - c1 - c2)
+            return (c1, c2, c3)
+        case (false, true, false):
+            // Column 02 collapsed: Column 03 takes the freed width!
+            let c1 = max(440, floor(w * 0.44))
+            let c3 = max(320, w - c1 - r)
+            return (c1, r, c3)
+        case (true, false, false):
+            let avail = w - r
+            let c2 = floor(avail * 0.44)
+            return (r, c2, avail - c2)
+        case (false, false, true):
+            let avail = w - r
+            let c1 = floor(avail * 0.62)
+            return (c1, avail - c1, r)
+        case (false, true, true):
+            return (w - 2 * r, r, r)
+        case (true, false, true):
+            return (r, w - 2 * r, r)
+        case (true, true, false):
+            return (r, r, w - 2 * r)
+        case (true, true, true):
+            return (w / 3, w / 3, w / 3)
+        }
+    }
+}
+
+// MARK: - Collapsed 38 pt Vertical Rail
+
+private struct CollapsedColumnRail: View {
+    let label: String
+    let expandGlyph: String
+    let hasFault: Bool
+    let trailingDivider: Bool
+    let onExpand: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Button(expandGlyph, action: onExpand)
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .help("Expand \(label)")
+                .accessibilityLabel("Expand \(label)")
+
+            Text(label.uppercased())
+                .font(SBFont.sectionTitle)
+                .foregroundStyle(Color.sbInk2)
+                .fixedSize()
+                .rotationEffect(.degrees(-90))
+                .frame(width: 22, height: 180)
+
+            if hasFault {
+                SBStatusGlyph(status: .bad, size: 9)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.sbWell)
+        .overlay(alignment: .trailing) {
+            if trailingDivider {
+                Rectangle().fill(Color.sbDivider).frame(width: 1)
+            }
+        }
+    }
+}
+
+// MARK: - Shared Column Header & Visual Highlight Helpers
+
+private struct ColumnHeaderBar<LeadingExtra: View>: View {
+    let title: String
+    let meta: String
+    let collapseHelp: String
+    let onCollapse: () -> Void
+    @ViewBuilder var leadingExtra: () -> LeadingExtra
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title.uppercased())
+                .font(SBFont.sectionTitle)
+                .foregroundStyle(Color.sbInk2)
+                .lineLimit(1)
+                .fixedSize()
+
+            leadingExtra()
+
+            Spacer(minLength: 4)
+
+            if !meta.isEmpty {
+                Text(meta)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(Color.sbInk2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Button("«", action: onCollapse)
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .help(collapseHelp)
+                .accessibilityLabel(collapseHelp)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(Color.sbWell)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.sbDivider).frame(height: 1)
+        }
+    }
+}
+
+extension Store {
+    func visualState(for id: SwitchboardResourceID, faulted: Bool = false, searchableFields: [String] = [])
+        -> (highlight: SBHighlightState, opacity: Double, relation: String?, isSelected: Bool)
+    {
+        let isFocused = deckMode == .resource && activeTarget == id
+        let trace = activeTrace
+        let rel = trace?.relations[id]
+        let isTraced = trace != nil && (trace?.origin == id || rel != nil)
+
+        let q = commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let filterByQuery = !q.isEmpty && parsedCommand == nil
+        let qHit = filterByQuery ? searchableFields.contains { $0.lowercased().contains(q) } : false
+
+        let dimmed: Bool = if filterByQuery { !qHit } else if trace != nil { !isTraced } else { false }
+
+        let highlight: SBHighlightState = if isFocused {
+            .focused
+        } else if isTraced || qHit {
+            .traced
+        } else if faulted {
+            .faulted
+        } else {
+            .normal
+        }
+        return (highlight, dimmed ? 0.40 : 1.0, rel, isFocused)
+    }
+}
+
+// MARK: - Column 01: Networks & Containers
+
+private struct Column01NetworksContainers: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let upCount = store.runningContainersCount
+        let totalCount = store.containers.count
+        let portsCount = store.containers.filter { !$0.portMappings.isEmpty }.count
+
+        VStack(spacing: 0) {
+            ColumnHeaderBar(
+                title: "01 · Networks & Containers",
+                meta: "\(upCount)/\(totalCount) running",
+                collapseHelp: "Collapse Networks & Containers"
+            ) {
+                store.toggleColumn(1)
+            } leadingExtra: {
+                HStack(spacing: 2) {
+                    SBSegmentButton(label: "All \(totalCount)", active: store.containerFilter == .all) { store.containerFilter = .all }
+                    SBSegmentButton(label: "Up \(upCount)", active: store.containerFilter == .up) { store.containerFilter = .up }
+                    SBSegmentButton(label: "Issues", active: store.containerFilter == .issues) { store.containerFilter = .issues }
+                    SBSegmentButton(label: "Ports \(portsCount)", active: store.containerFilter == .ports) { store.containerFilter = .ports }
+                }
+                .padding(1.5)
+                .background(Color.sbCanvas, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(Color.sbBorder, lineWidth: 1)
+                }
+                .fixedSize()
+            }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(visibleNetworks) { net in
+                        NetworkRailSection(network: net)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button("+ Run container") { store.openCreate(mode: .run) }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        Button("+ New network") { store.present(.createNetwork) }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        Spacer()
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+            }
+            .scrollIndicators(.automatic)
+        }
+        .accessibilityIdentifier("switchboard.col1")
+    }
+
+    private var visibleNetworks: [NetworkRecord] {
+        let all = store.effectiveNetworks
+        if store.containerFilter == .all { return all }
+        let filtered = all.filter { !filteredContainers(on: $0.name).isEmpty }
+        return filtered.isEmpty ? all : filtered
+    }
+
+    private func filteredContainers(on networkName: String) -> [ContainerRow] {
+        store.containers(on: networkName).filter { matchesFilter($0) }
+    }
+
+    private func matchesFilter(_ c: ContainerRow) -> Bool {
+        switch store.containerFilter {
+        case .all: true
+        case .up: c.running
+        case .issues: SwitchboardFault.isFaultedState(c.state) || !c.running
+        case .ports: !c.portMappings.isEmpty
+        }
+    }
+}
+
+private struct NetworkRailSection: View {
+    @Environment(Store.self) private var store
+    let network: NetworkRecord
+
+    var body: some View {
+        let allMembers = store.containers(on: network.name)
+        let members = allMembers.filter(matchesFilter)
+        let upInNet = allMembers.filter(\.running).count
+        let badInNet = allMembers.filter { SwitchboardFault.isFaultedState($0.state) }.count
+        let folded = store.foldedNetworks.contains(network.name)
+
+        let netID = SwitchboardResourceID.network(network.name)
+        let trace = store.activeTrace
+        let netTraced = trace?.origin == netID || trace?.relations[netID] != nil
+        let childTraced = members.contains { c in
+            let cid = SwitchboardResourceID.container(c.id)
+            return trace?.origin == cid || trace?.relations[cid] != nil
+        }
+        let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dimmed = trace != nil && !netTraced && !childTraced && q.isEmpty
+
+        let railColor: Color = netTraced ? .sbAccent : (badInNet > 0 ? .sbBadLine : .sbWire)
+        let labelColor: Color = netTraced ? .sbAccent : (badInNet > 0 ? .sbBad : .sbInk)
+        let summaryText = badInNet > 0
+            ? "\(upInNet)/\(allMembers.count) up · \(badInNet) fault"
+            : "\(upInNet)/\(allMembers.count) up"
+
+        VStack(alignment: .leading, spacing: 6) {
+            // Dashed horizontal rail top line
+            GeometryReader { geo in
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: 0.5))
+                    p.addLine(to: CGPoint(x: geo.size.width, y: 0.5))
+                }
+                .stroke(railColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            }
+            .frame(height: 1)
+
+            // Network rail header
+            HStack(spacing: 6) {
+                Button {
+                    store.toggleNetworkFold(network.name)
+                } label: {
+                    Image(systemName: folded ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .frame(width: 8)
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .help(folded ? "Expand \(network.name) network" : "Collapse \(network.name) network")
+                .accessibilityLabel(folded ? "Expand \(network.name) network" : "Collapse \(network.name) network")
+
+                Button {
+                    store.traceNetwork(network.name)
+                } label: {
+                    HStack(spacing: 6) {
+                        SBIcon(kind: .network, size: 13, color: labelColor)
+                        SBTag(text: "NET")
+                        Text(network.name)
+                            .font(SBFont.nameBold)
+                            .foregroundStyle(labelColor)
+                            .lineLimit(1)
+                        if !network.subnet.isEmpty {
+                            Text(network.subnet)
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                        }
+                        Rectangle()
+                            .fill(Color.sbWire)
+                            .frame(height: 1)
+                            .frame(maxWidth: .infinity)
+                        Text(summaryText)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(badInNet > 0 ? Color.sbBad : Color.sbInk2)
+                            .fixedSize()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                Button("+ Run") {
+                    store.openCreate(mode: .run, network: network.name)
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .help("Run container on \(network.name) network")
+            }
+            .contextMenu {
+                Button("Trace Network") { store.traceNetwork(network.name) }
+                Button("Inspect Network") { store.focus(netID, subTab: .inspect, forceTrace: true) }
+                Button("Run Container on \(network.name)") { store.openCreate(mode: .run, network: network.name) }
+                Divider()
+                Button("Create Network…") { store.present(.createNetwork) }
+                if !network.isBuiltin {
+                    Button("Delete Network…", role: .destructive) {
+                        store.confirm(title: "Delete network \(network.name)?", message: "Containers attached to this network must disconnect first.", confirmTitle: "Delete", destructive: true) {
+                            store.deleteNetwork(network.name)
+                        }
+                    }
+                }
+            }
+
+            if !folded {
+                if members.isEmpty {
+                    Text(allMembers.isEmpty ? "No containers on \(network.name)" : "No containers match the current filter")
+                        .font(SBFont.secondary)
+                        .foregroundStyle(Color.sbInk2)
+                        .padding(.leading, 26).padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(members) { ctr in
+                            ContainerRowCard(container: ctr, networkName: network.name)
+                        }
+                    }
+                }
+            }
+        }
+        .opacity(dimmed ? 0.44 : 1.0)
+    }
+
+    private func matchesFilter(_ c: ContainerRow) -> Bool {
+        switch store.containerFilter {
+        case .all: true
+        case .up: c.running
+        case .issues: SwitchboardFault.isFaultedState(c.state) || !c.running
+        case .ports: !c.portMappings.isEmpty
+        }
+    }
+}
+
+private struct ContainerRowCard: View {
+    @Environment(Store.self) private var store
+    let container: ContainerRow
+    let networkName: String
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let id = SwitchboardResourceID.container(container.id)
+        let bad = SwitchboardFault.isFaultedState(container.state)
+        let busy = store.isBusy(container.id)
+        let netInfo = container.details?.networks.first { $0.name == networkName } ?? container.details?.networks.first
+        let ipShort: String = {
+            if bad { return container.state }
+            if container.running, let addr = netInfo?.address, !addr.isEmpty {
+                return addr.split(separator: ".").last.map { ".\($0)" } ?? addr
+            }
+            return container.state.lowercased()
+        }()
+        let metricText: String = {
+            if let live = store.liveMetrics[container.id], container.running { return live.compactLabel }
+            if bad { return container.state }
+            let parts = container.status.components(separatedBy: " · ")
+            return parts.prefix(2).joined(separator: " · ")
+        }()
+        let firstPort = container.portMappings.first(where: { $0.url != nil })
+        let mounts = (container.details?.mounts ?? []).filter { $0.kind == "volume" && !$0.source.isEmpty }
+        let dnsAlias = netInfo?.aliases.first ?? ""
+        let matchingImg = store.images.first { ImageReference.sameImage($0.reference, container.image) }
+        let imgDisplay = ImageReference.displayParts(container.image, digest: matchingImg?.digest ?? "")
+        let imgShort = imgDisplay.isDigestBadge ? imgDisplay.name : "\(imgDisplay.name):\(imgDisplay.badge)"
+
+        let vis = store.visualState(
+            for: id,
+            faulted: bad,
+            searchableFields: [container.name, container.image, container.state, container.ports, networkName, netInfo?.address ?? "", "ctr"]
+        )
+        let showSecondary = hovering || rowFocused || vis.isSelected
+        let hasSubRow = vis.relation != nil || !mounts.isEmpty || !dnsAlias.isEmpty || !imgShort.isEmpty
+
+        VStack(alignment: .leading, spacing: 5) {
+            // Line 1: Identity + sparkline + metric + hover/focus/selection secondary actions + ONE primary action
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 6) {
+                        SBIcon(kind: .container, size: 13, color: bad ? .sbBad : .sbInk2)
+                        SBStatusGlyph(status: store.statusKind(for: id), size: 9)
+                        Text(container.name)
+                            .font(SBFont.name)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        SBTag(text: "CTR")
+                        Text(ipShort)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(bad ? Color.sbBad : Color.sbInk2)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if container.running, let hist = store.liveMetrics[container.id]?.history, hist.count >= 2 {
+                    SBSparkline(points: hist, color: .sbOk)
+                }
+
+                if !metricText.isEmpty {
+                    Text(metricText)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(bad ? Color.sbBad : Color.sbInk2)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+
+                // Secondary actions appear ONLY on hover, keyboard focus, or selection.
+                if showSecondary {
+                    HStack(spacing: 4) {
+                        Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        if container.running {
+                            Button("Shell") { store.openShell(container) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            if firstPort != nil {
+                                Button("Stop") { store.stop(container) }
+                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                    .disabled(busy)
+                            }
+                        }
+                    }
+                    .fixedSize()
+                }
+
+                // Exactly ONE primary action per row by state: Start, Stop, Restart, or Open port.
+                primaryActionButton(bad: bad, busy: busy, firstPort: firstPort, id: id)
+            }
+            .frame(minHeight: 22)
+
+            // Line 2: Non-overlapping trace badge + mounted volumes + image + DNS alias chips (never covers name!)
+            if hasSubRow {
+                FlowWrap(spacing: 5) {
+                    if let rel = vis.relation {
+                        SBRelationTag(text: rel)
+                    }
+                    ForEach(mounts.prefix(2), id: \.self) { m in
+                        SBMicroChip(kind: .volume) {
+                            store.focus(.volume(m.source), subTab: .overview, forceTrace: true)
+                        } label: {
+                            HStack(spacing: 3) {
+                                SBIcon(kind: .volume, size: 10, color: .sbInk2)
+                                Text("\(m.source) \(m.readOnly ? "ro" : "rw")")
+                            }
+                        }
+                    }
+                    if !imgShort.isEmpty {
+                        SBMicroChip(kind: .image) {
+                            if let matchingImg {
+                                store.focus(.image(matchingImg.reference), subTab: .overview, forceTrace: true)
+                            } else {
+                                store.focus(id, subTab: .overview, forceTrace: true)
+                            }
+                        } label: {
+                            Text(imgShort).lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                    if !dnsAlias.isEmpty {
+                        SBMicroChip(kind: .dns) {
+                            store.focus(.dns, subTab: .overview, forceTrace: true)
+                        } label: {
+                            Text(dnsAlias).lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.leading, 20)
+            }
+        }
+        .sbContainerCard(running: container.running, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            if container.running {
+                Button("Stop") { store.stop(container) }.disabled(busy)
+                Button("Restart") { store.restart(container) }.disabled(busy)
+                Button("Open Shell in Terminal") { store.openShell(container) }
+            } else {
+                Button("Start") { store.start(container) }.disabled(busy)
+            }
+            Divider()
+            Button("Logs + Exec") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+            Button("Overview") { store.focus(id, subTab: .overview, forceTrace: true) }
+            Button("Stats") { store.focus(id, subTab: .stats, forceTrace: true) }.disabled(!container.running)
+            Button("Files") { store.focus(id, subTab: .files, forceTrace: true) }.disabled(!container.running)
+            Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            ForEach(container.portMappings.compactMap(\.url), id: \.self) { url in
+                Button("Open \(url.host() ?? "localhost"):\(url.port ?? 0)") { store.openPort(url, for: id) }
+            }
+            Divider()
+            Button("Commit to Image…") { store.present(.commit(container)) }.disabled(busy)
+            Button("Export Filesystem…") { store.export(container) }.disabled(busy)
+            Button("Copy Context JSON") { store.copyAgentContext(for: container.id) }
+            Button("Copy ID") { store.copy(container.id) }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                store.confirm(title: "Delete \(container.name)?", message: "The container and its writable layer will be removed.", confirmTitle: "Delete", destructive: true) {
+                    store.delete(container)
+                }
+            }.disabled(busy)
+        }
+        .accessibilityIdentifier("col1.ctr.\(container.name)")
+    }
+
+    @ViewBuilder
+    private func primaryActionButton(bad: Bool, busy: Bool, firstPort: PortMapping?, id: SwitchboardResourceID) -> some View {
+        if bad {
+            Button(busy ? "…" : "Restart") { store.restart(container) }
+                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                .disabled(busy)
+        } else if container.running, let port = firstPort, let url = port.url {
+            Button(":\(port.hostPort) ↗") { store.openPort(url, for: id) }
+                .buttonStyle(SBButtonStyle(tone: .plug, compact: true))
+                .help("Open \(url.absoluteString)")
+        } else if container.running {
+            Button(busy ? "…" : "Stop") { store.stop(container) }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .disabled(busy)
+        } else {
+            Button(busy ? "…" : "Start") { store.start(container) }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .disabled(busy)
+        }
+    }
+}
+
+// MARK: - Column 02: Clusters & Linux Machines
+
+private struct Column02ClustersMachines: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ColumnHeaderBar(
+                title: "02 · Clusters & VMs",
+                meta: "\(store.runningClusterNodes)/\(store.totalClusterNodes) k8s · \(store.runningMachinesCount)/\(store.machines.count) VM",
+                collapseHelp: "Collapse Clusters & VMs"
+            ) {
+                store.toggleColumn(2)
+            } leadingExtra: {
+                EmptyView()
+            }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    // Section 1: Kubernetes Clusters
+                    HStack {
+                        Text("KUBERNETES CLUSTERS")
+                            .font(SBFont.sectionTitle)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if !store.clusters.isEmpty {
+                            Button("+ Cluster") { store.present(.createCluster) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .disabled(!store.engine.isRunning)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+
+                    if store.clusters.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                SBIcon(kind: .cluster, size: 13, color: .sbInk2)
+                                Text("No Kubernetes clusters")
+                                    .font(SBFont.rowName)
+                                    .foregroundStyle(Color.sbInk)
+                                SBTag(text: "CLU")
+                                Spacer()
+                            }
+                            Text("Create a local cluster via Apple Container's experimental cluster plugin.")
+                                .font(SBFont.secondary)
+                                .foregroundStyle(Color.sbInk2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Create cluster") { store.present(.createCluster) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .disabled(!store.engine.isRunning)
+                        }
+                        .sbClusterCard(degraded: false, highlight: .normal, hovering: false)
+                    } else {
+                        ForEach(store.clusters) { cluster in
+                            ClusterCardView(cluster: cluster)
+                        }
+                    }
+
+                    Rectangle().fill(Color.sbDivider).frame(height: 1)
+
+                    // Section 2: Linux Machines
+                    HStack {
+                        Text("LINUX MACHINES")
+                            .font(SBFont.sectionTitle)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("\(store.runningMachinesCount)/\(store.machines.count) running")
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                        if !store.machines.isEmpty, let op = NativeOperation.named("machine create") {
+                            Button("+ VM") { store.present(.operation(NativeRequest(op))) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .disabled(!store.engine.isRunning)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+
+                    if store.machines.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                SBIcon(kind: .machine, size: 12.5, color: .sbInk2)
+                                Text("No Linux machines")
+                                    .font(SBFont.rowName)
+                                    .foregroundStyle(Color.sbInk)
+                                SBTag(text: "VM")
+                                Spacer()
+                            }
+                            Text("Standalone Linux VMs created with container machine.")
+                                .font(SBFont.secondary)
+                                .foregroundStyle(Color.sbInk2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let op = NativeOperation.named("machine create") {
+                                Button("Create machine") { store.present(.operation(NativeRequest(op))) }
+                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                    .disabled(!store.engine.isRunning)
+                            }
+                        }
+                        .sbVMChassis(running: false, highlight: .normal, hovering: false)
+                    } else {
+                        ForEach(store.machines) { vm in
+                            MachineRowCard(machine: vm)
+                        }
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 8)
+            }
+            .scrollIndicators(.automatic)
+        }
+        .accessibilityIdentifier("switchboard.col2")
+    }
+}
+
+private struct ClusterCardView: View {
+    @Environment(Store.self) private var store
+    let cluster: ClusterRecord
+    @ViewState<Bool> private var hovering = false
+
+    var body: some View {
+        let id = SwitchboardResourceID.cluster(cluster.name)
+        let degraded = cluster.state == .degraded
+        let vis = store.visualState(for: id, faulted: degraded, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
+        let stateColor: Color = cluster.state == .running ? .sbOk : (degraded ? .sbWarn : .sbInk2)
+
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 6) {
+                        SBIcon(kind: .cluster, size: 13, color: degraded ? .sbWarn : .sbInk2)
+                        SBStatusGlyph(status: store.statusKind(for: id), size: 9)
+                        Text(cluster.name)
+                            .font(SBFont.nameBold)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        SBTag(text: "CLU")
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                if hovering || vis.isSelected {
+                    Button("Delete") {
+                        store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
+                            store.deleteCluster(cluster.name)
+                        }
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                }
+
+                Button("Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+
+            HStack(spacing: 6) {
+                Text(cluster.stateText)
+                    .font(SBFont.monoSmallMedium)
+                    .foregroundStyle(stateColor)
+                if cluster.sharedImageStore {
+                    SBTag(text: "SHARED STORE")
+                }
+                if !cluster.kubernetesVersion.isEmpty {
+                    Text(cluster.kubernetesVersion)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbInk2)
+                }
+                Spacer(minLength: 0)
+            }
+
+            if let rel = vis.relation {
+                SBRelationTag(text: rel)
+            }
+
+            if degraded, let firstDown = cluster.nodes.first(where: { !$0.running }) {
+                HStack(spacing: 6) {
+                    Text("\(firstDown.name): \(firstDown.state)")
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbBad)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Logs") {
+                        store.focus(.clusterNode(cluster: cluster.name, node: firstDown.name), subTab: .logsExec, forceTrace: true)
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                }
+                .padding(.horizontal, 7).padding(.vertical, 5)
+                .background(Color.sbBadSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color.sbBadLine, lineWidth: 1)
+                }
+            }
+
+            // Vertical hierarchy rail connecting node blades
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(cluster.nodes) { node in
+                    ClusterNodeRow(clusterName: cluster.name, node: node)
+                }
+            }
+            .padding(.leading, 10)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.sbWire).frame(width: 1.5).padding(.leading, 4)
+            }
+
+            Text("Nodes support logs, stats, inspect & shell only")
+                .font(SBFont.secondary)
+                .foregroundStyle(Color.sbInk2)
+                .padding(.leading, 2)
+        }
+        .sbClusterCard(degraded: degraded, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
+            Button("Inspect Cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            Divider()
+            Button("Delete Cluster…", role: .destructive) {
+                store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
+                    store.deleteCluster(cluster.name)
+                }
+            }
+        }
+    }
+}
+
+private struct ClusterNodeRow: View {
+    @Environment(Store.self) private var store
+    let clusterName: String
+    let node: ClusterRecord.Node
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let id = SwitchboardResourceID.clusterNode(cluster: clusterName, node: node.name)
+        let faulted = !node.running
+        let vis = store.visualState(for: id, faulted: faulted, searchableFields: [node.name, clusterName, node.roleText, node.state, "node"])
+        let showSecondary = hovering || rowFocused || vis.isSelected
+        let spec = store.clusterNodeSpecs[node.name]
+        let meta = [spec ?? "", node.addresses.first ?? "", node.state].filter { !$0.isEmpty }.joined(separator: " · ")
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        SBIcon(kind: .node, size: 12, color: faulted ? .sbBad : .sbInk2)
+                        SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
+                        Text(node.name)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        SBTag(text: node.isControlPlane ? "CP" : "WK")
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if showSecondary && node.running {
+                    Button("Shell") { store.openNodeShell(node.name) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+                Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+                    .buttonStyle(SBButtonStyle(tone: faulted ? .primary : .normal, compact: true))
+            }
+
+            if !meta.isEmpty {
+                Text(meta)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(faulted ? Color.sbBad : Color.sbInk2)
+                    .lineLimit(1)
+                    .padding(.leading, 18)
+            }
+
+            if let rel = vis.relation {
+                SBRelationTag(text: rel)
+                    .padding(.leading, 18)
+            }
+        }
+        .sbNodeBlade(faulted: faulted, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        // Cluster nodes ONLY allow logs, inspect, stats, and shell (never start/stop/restart/delete).
+        .contextMenu {
+            Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+            Button("Inspect") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            Button("Stats") { store.focus(id, subTab: .stats, forceTrace: true) }
+            if node.running {
+                Button("Shell in Terminal") { store.openNodeShell(node.name) }
+            }
+            Divider()
+            Button("Copy Name") { store.copy(node.name) }
+        }
+    }
+}
+
+private struct MachineRowCard: View {
+    @Environment(Store.self) private var store
+    let machine: MachineRecord
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let id = SwitchboardResourceID.machine(machine.name)
+        let busy = store.isBusy("machine " + machine.name)
+        let vis = store.visualState(for: id, faulted: false, searchableFields: [machine.name, machine.state, machine.ip, "vm", "machine"])
+        let showSecondary = hovering || rowFocused || vis.isSelected
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        SBIcon(kind: .machine, size: 12.5, color: .sbInk2)
+                        SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
+                        Text(machine.name)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        SBTag(text: "VM")
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if showSecondary {
+                    Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    if machine.running {
+                        Button("Shell") { store.openMachineInTerminal(machine.name) }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    }
+                }
+
+                // Single primary action by state: Stop (when running) or Start (when stopped).
+                Button(busy ? "…" : (machine.running ? "Stop" : "Start")) {
+                    machine.running ? store.stopMachine(machine.name) : store.openMachineInTerminal(machine.name)
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .disabled(busy)
+            }
+
+            if !machine.metaSummary.isEmpty {
+                Text(machine.metaSummary)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(Color.sbInk2)
+                    .lineLimit(1)
+                    .padding(.leading, 18)
+            }
+
+            if let rel = vis.relation {
+                SBRelationTag(text: rel)
+                    .padding(.leading, 18)
+            }
+        }
+        .sbVMChassis(running: machine.running, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Run / Open Shell in Terminal") { store.openMachineInTerminal(machine.name) }
+            Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
+            Button("Inspect") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            if machine.running {
+                Button("Stop") { store.stopMachine(machine.name) }.disabled(busy)
+            }
+            if let op = NativeOperation.named("machine set-default") {
+                Button("Set Default") { store.present(.operation(NativeRequest(op, arguments: op.example(naming: machine.name)))) }
+            }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                store.confirm(title: "Delete Linux machine \(machine.name)?", message: "The machine and its disk image will be removed.", confirmTitle: "Delete", destructive: true) {
+                    store.deleteMachine(machine.name)
+                }
+            }.disabled(busy)
+        }
+    }
+}
+
+// MARK: - Column 03: Volumes & Images (All 4 Column 03 Improvements Applied)
+
+private struct Column03VolumesImages: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let volSummaries = store.volumeSummaries
+        let mountedVols = volSummaries.filter(\.isMounted).count
+        let unusedVols = volSummaries.count - mountedVols
+        let imgCat = store.imageCatalog
+        let unusedReclaim = (store.diskUsage?.images.reclaimable ?? 0) + (store.diskUsage?.volumes.reclaimable ?? 0)
+
+        VStack(spacing: 0) {
+            ColumnHeaderBar(
+                title: "03 · Volumes & Images",
+                meta: unusedReclaim > 0 ? "\(SystemDiskUsage.formatCompact(unusedReclaim)) unused" : "\(volSummaries.count) vol · \(store.images.count) img",
+                collapseHelp: "Collapse Volumes & Images"
+            ) {
+                store.toggleColumn(3)
+            } leadingExtra: {
+                EmptyView()
+            }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    // Section 1: Volumes (independently foldable, non-wrapping header, single-line pills)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Button {
+                                store.volumesFolded.toggle()
+                            } label: {
+                                Image(systemName: store.volumesFolded ? "chevron.right" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .frame(width: 8)
+                            }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .help(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
+                            .accessibilityLabel(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
+
+                            Text("VOLUMES · VIRTIOFS")
+                                .font(SBFont.sectionTitle)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                                .fixedSize()
+
+                            Spacer(minLength: 4)
+
+                            Text("\(mountedVols) mounted · \(unusedVols) unused")
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+
+                            if !volSummaries.isEmpty {
+                                Button("+") { store.present(.createVolume) }
+                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                    .help("Create volume")
+                                    .accessibilityLabel("Create volume")
+                                    .disabled(!store.engine.isRunning)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+
+                        if !store.volumesFolded {
+                            if volSummaries.isEmpty {
+                                HStack(spacing: 6) {
+                                    SBIcon(kind: .volume, size: 12, color: .sbInk2)
+                                    Text("No named volumes")
+                                        .font(SBFont.rowName)
+                                        .foregroundStyle(Color.sbInk2)
+                                        .lineLimit(1)
+                                    SBTag(text: "VOL")
+                                    Spacer(minLength: 4)
+                                    Button("Create") { store.present(.createVolume) }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                        .disabled(!store.engine.isRunning)
+                                }
+                                .sbVolumePill(mounted: false, highlight: .normal, hovering: false)
+                            } else {
+                                ForEach(volSummaries, id: \.volume.id) { summary in
+                                    VolumePillRow(summary: summary)
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle().fill(Color.sbDivider).frame(height: 1)
+
+                    // Section 2: Images (independently foldable, non-wrapping header, compact cards, grouped unused)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Button {
+                                store.imagesFolded.toggle()
+                            } label: {
+                                Image(systemName: store.imagesFolded ? "chevron.right" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .frame(width: 8)
+                            }
+                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .help(store.imagesFolded ? "Expand Images" : "Collapse Images")
+                            .accessibilityLabel(store.imagesFolded ? "Expand Images" : "Collapse Images")
+
+                            Text("IMAGES · ARM64")
+                                .font(SBFont.sectionTitle)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                                .fixedSize()
+
+                            Spacer(minLength: 4)
+
+                            if !imgCat.unused.isEmpty || (store.diskUsage?.images.reclaimable ?? 0) > 0 {
+                                let reclaimText = (store.diskUsage?.images.reclaimable ?? 0) > 0
+                                    ? "Prune \(SystemDiskUsage.formatCompact(store.diskUsage?.images.reclaimable ?? 0))"
+                                    : "Prune"
+                                Button(reclaimText) {
+                                    confirmPruneUnusedImages()
+                                }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .lineLimit(1)
+                                .fixedSize()
+                            }
+
+                            Button("+") { store.openCreate(mode: .pull) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .help("Pull image")
+                                .accessibilityLabel("Pull image")
+                                .disabled(!store.engine.isRunning)
+                        }
+                        .padding(.horizontal, 2)
+
+                        if let warning = store.imageWarning {
+                            Text(warning)
+                                .font(SBFont.secondary)
+                                .foregroundStyle(Color.sbWarn)
+                                .lineLimit(2)
+                                .padding(.horizontal, 2)
+                        }
+
+                        if !store.imagesFolded {
+                            if store.images.isEmpty {
+                                HStack(spacing: 6) {
+                                    SBIcon(kind: .image, size: 12, color: .sbInk2)
+                                    Text("No local OCI images")
+                                        .font(SBFont.rowName)
+                                        .foregroundStyle(Color.sbInk2)
+                                        .lineLimit(1)
+                                    SBTag(text: "IMG")
+                                    Spacer(minLength: 4)
+                                    Button("Pull") { store.openCreate(mode: .pull) }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                        .disabled(!store.engine.isRunning)
+                                }
+                                .sbImageCard(inUse: false, highlight: .normal, hovering: false)
+                            } else {
+                                ForEach(imgCat.active) { entry in
+                                    ImageCompactCard(entry: entry)
+                                }
+
+                                if !imgCat.unused.isEmpty {
+                                    UnusedImagesGroupRow(
+                                        unused: imgCat.unused,
+                                        reclaimBytes: store.diskUsage?.images.reclaimable ?? 0,
+                                        onPrune: confirmPruneUnusedImages
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 8)
+            }
+            .scrollIndicators(.automatic)
+        }
+        .accessibilityIdentifier("switchboard.col3")
+    }
+
+    private func confirmPruneUnusedImages() {
+        store.confirm(
+            title: "Prune all unused images?",
+            message: "Deletes every image not referenced by a container (container image prune --all). Active images stay protected.",
+            confirmTitle: "Prune images",
+            destructive: true
+        ) { store.pruneImages(all: true) }
+    }
+}
+
+/// Single-line Volume pill: name, VOL tag and size on one line. Mount summary lives in hover tooltip, selection, and trace.
+private struct VolumePillRow: View {
+    @Environment(Store.self) private var store
+    let summary: SwitchboardVolumeSummary
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let vol = summary.volume
+        let id = SwitchboardResourceID.volume(vol.name)
+        let vis = store.visualState(for: id, faulted: false, searchableFields: [vol.name, summary.mountSummary, "vol"])
+        let showSecondary = hovering || rowFocused || vis.isSelected
+        let busy = store.isBusy("volume " + vol.name)
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, subTab: .overview, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 6) {
+                        SBIcon(kind: .volume, size: 12, color: .sbInk2)
+                        Text(vol.name)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        SBTag(text: "VOL")
+                        Spacer(minLength: 4)
+                        Text(vol.sizeLabel)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if !summary.isMounted {
+                    Button(busy ? "…" : "Prune") {
+                        store.confirm(title: "Delete unattached volume \(vol.name)?", message: "Data inside this volume will be permanently deleted.", confirmTitle: "Delete", destructive: true) {
+                            store.deleteVolume(vol.name)
+                        }
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(busy)
+                } else if showSecondary, let firstMount = summary.mounts.first {
+                    Button("Files") {
+                        store.focus(.container(firstMount.containerID), subTab: .files, forceTrace: true)
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+            }
+
+            if let rel = vis.relation {
+                SBRelationTag(text: rel)
+                    .padding(.leading, 18)
+            }
+        }
+        .sbVolumePill(mounted: summary.isMounted, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .help("\(vol.name) — \(summary.mountSummary)")
+        .contextMenu {
+            Button("Overview") { store.focus(id, subTab: .overview, forceTrace: true) }
+            Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            if let first = summary.mounts.first {
+                Button("Open Container \(first.containerName)") { store.focus(.container(first.containerID), forceTrace: true) }
+            }
+            Divider()
+            Button("Delete Volume…", role: .destructive) {
+                store.confirm(title: "Delete volume \(vol.name)?", message: "Mounted volumes cannot be deleted while in use.", confirmTitle: "Delete", destructive: true) {
+                    store.deleteVolume(vol.name)
+                }
+            }.disabled(busy)
+        }
+    }
+}
+
+/// Compact stacked OCI image card (single resting line, secondary Run action on hover/focus/selection).
+private struct ImageCompactCard: View {
+    @Environment(Store.self) private var store
+    let entry: SwitchboardImageCatalog.ActiveEntry
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let img = entry.image
+        let id = SwitchboardResourceID.image(img.reference)
+        let displayName = store.displayName(for: id)
+        let vis = store.visualState(for: id, faulted: false, searchableFields: [img.reference, displayName, entry.usageDetail, "img"])
+        let showSecondary = hovering || rowFocused || vis.isSelected
+
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, subTab: .overview, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        SBIcon(kind: .image, size: 12, color: .sbInk2)
+                        Text(displayName)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        SBTag(text: "IMG")
+                        Spacer(minLength: 4)
+                        Text(entry.usageLabel)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .fixedSize()
+                        Text(img.size)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .fixedSize()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if showSecondary && !entry.usedByCluster {
+                    Button("Run") { store.openCreate(mode: .run, image: img.reference) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+            }
+
+            if let rel = vis.relation {
+                SBRelationTag(text: rel)
+                    .padding(.leading, 17)
+            }
+        }
+        .sbImageCard(inUse: true, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .help("\(img.reference) — \(entry.usageDetail)")
+        .contextMenu {
+            Button("Run Container") { store.openCreate(mode: .run, image: img.reference) }
+            Button("Run Container (Advanced)…") { store.present(.run(RunOptions(image: img.reference))) }
+            Divider()
+            Button("Tag…") { store.present(.tag(img)) }
+            Button("Push…") {
+                store.confirm(title: "Push \(img.reference)?", message: "Uploads the image to its registry.", confirmTitle: "Push", destructive: false) {
+                    store.push(img)
+                }
+            }
+            Button("Save Archive…") { store.save([img]) }
+            Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            Button("Copy Reference") { store.copy(img.reference) }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                store.confirm(title: "Delete \(img.reference)?", message: "Containers using this image keep it from being deleted.", confirmTitle: "Delete", destructive: true) {
+                    store.delete(img)
+                }
+            }
+        }
+    }
+}
+
+/// Groups all unused images behind one compact dashed line with a Prune action (with optional click-to-expand).
+private struct UnusedImagesGroupRow: View {
+    @Environment(Store.self) private var store
+    let unused: [ImageRow]
+    let reclaimBytes: Int64
+    let onPrune: () -> Void
+    @ViewState<Bool> private var hovering = false
+
+    var body: some View {
+        let vis = store.visualState(for: .unusedImages, faulted: false, searchableFields: unused.map(\.reference) + ["unused", "img"])
+        let sizeText = reclaimBytes > 0 ? SystemDiskUsage.formatCompact(reclaimBytes) : ""
+
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Button {
+                    store.unusedImagesExpanded.toggle()
+                    store.focus(.unusedImages, subTab: .overview, noTrace: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: store.unusedImagesExpanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color.sbInk2)
+                            .frame(width: 10)
+                        SBIcon(kind: .image, size: 12, color: .sbInk2)
+                        Text("+\(unused.count) unused \(unused.count == 1 ? "image" : "images")")
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        SBTag(text: "IMG")
+                        Spacer(minLength: 4)
+                        if !sizeText.isEmpty {
+                            Text(sizeText)
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .fixedSize()
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+
+                Button("Prune", action: onPrune)
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+            .sbImageCard(inUse: false, highlight: vis.highlight, hovering: hovering)
+            .opacity(vis.opacity)
+            .onHover { hovering = $0 }
+            .help(unused.map { store.displayName(for: .image($0.reference)) }.joined(separator: ", "))
+
+            if store.unusedImagesExpanded {
+                VStack(spacing: 4) {
+                    ForEach(unused) { img in
+                        UnusedImageItemRow(image: img)
+                    }
+                }
+                .padding(.leading, 12)
+            }
+        }
+    }
+}
+
+private struct UnusedImageItemRow: View {
+    @Environment(Store.self) private var store
+    let image: ImageRow
+    @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
+
+    var body: some View {
+        let id = SwitchboardResourceID.image(image.reference)
+        let displayName = store.displayName(for: id)
+        let vis = store.visualState(for: id, faulted: false, searchableFields: [image.reference, displayName, "img", "unused"])
+        let showSecondary = hovering || rowFocused || vis.isSelected
+
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, subTab: .overview, toggleTraceIfSame: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        SBIcon(kind: .image, size: 11.5, color: .sbInk2)
+                        Text(displayName)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Text(image.size)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .fixedSize()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .focused($rowFocused)
+
+                if showSecondary {
+                    Button("Run") { store.openCreate(mode: .run, image: image.reference) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+            }
+            if let rel = vis.relation {
+                SBRelationTag(text: rel).padding(.leading, 16)
+            }
+        }
+        .sbImageCard(inUse: false, highlight: vis.highlight, hovering: hovering)
+        .opacity(vis.opacity)
+        .onHover { hovering = $0 }
+        .help(image.reference)
+        .contextMenu {
+            Button("Run Container") { store.openCreate(mode: .run, image: image.reference) }
+            Button("Tag…") { store.present(.tag(image)) }
+            Button("Save Archive…") { store.save([image]) }
+            Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+            Button("Copy Reference") { store.copy(image.reference) }
+            Divider()
+            Button("Delete…", role: .destructive) {
+                store.confirm(title: "Delete \(image.reference)?", message: "Removes this image from the local store.", confirmTitle: "Delete", destructive: true) {
+                    store.delete(image)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 29 pt Seam Ribbon: Signal Trace Bar ⇄ Monochrome Shapes Legend
+
+struct SeamTraceBar: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let trace = store.activeTrace {
+                Circle().fill(Color.sbAccent).frame(width: 6.5, height: 6.5)
+                Text("SIGNAL TRACE")
+                    .font(SBFont.sectionTitle)
+                    .foregroundStyle(Color.sbAccent)
+                    .fixedSize()
+                Text(trace.originName)
+                    .font(SBFont.monoMedium)
+                    .foregroundStyle(Color.sbInk)
+                    .fixedSize()
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 5) {
+                        if trace.links.isEmpty {
+                            Text("No linked neighbors on Switchboard")
+                                .font(SBFont.secondary)
+                                .foregroundStyle(Color.sbInk2)
+                        } else {
+                            ForEach(trace.links) { link in
+                                SBMicroChip(kind: .plain) {
+                                    store.focus(link.id, forceTrace: true)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(link.relation).foregroundStyle(Color.sbAccent)
+                                        Text(link.name).foregroundStyle(Color.sbInk)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+
+                Spacer(minLength: 4)
+
+                Button("Clear trace") { store.clearTrace() }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .fixedSize()
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        Text("Shapes")
+                            .font(SBFont.sectionTitle)
+                            .foregroundStyle(Color.sbInk2)
+                            .fixedSize()
+                        ForEach(SBSwatchKind.allCases) { sw in
+                            SBShapeSwatch(kind: sw)
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 7) {
+                    statusLegendItem(.ok, "up")
+                    statusLegendItem(.idle, "stopped")
+                    statusLegendItem(.bad, "fault")
+                    statusLegendItem(.warn, "degraded")
+                }
+                .fixedSize()
+
+                Button("Trace \(store.displayName(for: store.activeTarget))") {
+                    store.traceActiveResource()
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 29)
+        .background(Color.sbWell)
+        .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+        .accessibilityIdentifier("switchboard.seamBar")
+    }
+
+    private func statusLegendItem(_ kind: SBStatusKind, _ label: String) -> some View {
+        HStack(spacing: 3) {
+            SBStatusGlyph(status: kind, size: 8)
+            Text(label)
+                .font(SBFont.monoSmall)
+                .foregroundStyle(Color.sbInk2)
+        }
+    }
+}

@@ -1,0 +1,926 @@
+import SwiftUI
+import AppKit
+import HarborCore
+
+// MARK: - Top 44 pt Switchboard Header Bar
+
+struct SwitchboardHeader: View {
+    @Environment(Store.self) private var store
+    @FocusState private var commandFocused: Bool
+
+    var body: some View {
+        @Bindable var bindable = store
+        HStack(spacing: 8) {
+            WindowControls()
+                .frame(width: 54, height: 16)
+
+            Text("Harbor")
+                .font(SBFont.wordmark)
+                .foregroundStyle(Color.sbInk)
+                .fixedSize()
+
+            HostSegmentedBar()
+
+            healthOrFaultBadge
+
+            Spacer(minLength: 4)
+
+            commandInputField(query: $bindable.commandQuery)
+                .frame(minWidth: 190, maxWidth: 440)
+                .layoutPriority(1)
+
+            Spacer(minLength: 4)
+
+            changesPill
+            diskReclaimPill
+            newButton
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Color.sbCanvas)
+        .background { WindowDragArea() }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.sbDivider).frame(height: 1)
+        }
+        .onChange(of: store.commandFocusRequest) { _, _ in
+            commandFocused = true
+        }
+    }
+
+    // MARK: Health / Fault Badge
+
+    @ViewBuilder
+    private var healthOrFaultBadge: some View {
+        let faults = store.activeFaults
+        if !faults.isEmpty {
+            Button {
+                if let first = faults.first {
+                    store.runFaultAction(first.primaryAction)
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    SBStatusGlyph(status: .bad, size: 8.5)
+                    Text("\(faults.count) \(faults.count == 1 ? "fault" : "faults") · \(store.runningContainersCount)/\(store.containers.count) up")
+                        .font(SBFont.monoSmallMedium)
+                }
+            }
+            .buttonStyle(SBButtonStyle(tone: .danger))
+            .help("Jump to first active fault")
+            .accessibilityIdentifier("header.faultBadge")
+        } else {
+            HStack(spacing: 5) {
+                SBStatusGlyph(status: store.engine.isRunning ? .ok : .idle, size: 8)
+                Text(store.engine.isRunning
+                     ? "Healthy · \(store.runningContainersCount)/\(store.containers.count) up"
+                     : "Connecting…")
+                    .font(SBFont.monoSmallMedium)
+                    .foregroundStyle(store.engine.isRunning ? Color.sbOk : Color.sbInk2)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(store.engine.isRunning ? Color.sbOkSoft : Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(store.engine.isRunning ? Color.sbOkLine : Color.sbWire, lineWidth: 1)
+            }
+            .fixedSize()
+            .accessibilityIdentifier("header.healthyBadge")
+        }
+    }
+
+    // MARK: Inline ⌘K Command & Filter Field
+
+    private func commandInputField(query: Binding<String>) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.sbInk2)
+            TextField("Find or run: nginx on 8080, logs …, pull alpine…", text: query)
+                .textFieldStyle(.plain)
+                .font(SBFont.button)
+                .foregroundStyle(Color.sbInk)
+                .focused($commandFocused)
+                .onChange(of: store.commandQuery) { _, newVal in
+                    if !newVal.isEmpty { store.hostPopoverOpen = false }
+                }
+                .onSubmit { submitCommandBar() }
+                .onExitCommand {
+                    store.commandQuery = ""
+                    store.commandStartersOpen = false
+                    commandFocused = false
+                }
+                .accessibilityIdentifier("header.commandInput")
+            if !store.commandQuery.isEmpty {
+                Button {
+                    store.commandQuery = ""
+                    store.commandStartersOpen = false
+                } label: {
+                    Text("×")
+                        .font(SBFont.bodyMedium)
+                        .foregroundStyle(Color.sbInk2)
+                        .padding(.horizontal, 3)
+                }
+                .buttonStyle(.plain)
+                .help("Clear command bar")
+                .accessibilityLabel("Clear command bar")
+            }
+            Button {
+                store.hostPopoverOpen = false
+                store.commandStartersOpen.toggle()
+                if store.commandStartersOpen { commandFocused = true }
+            } label: {
+                Text("⌘K")
+                    .font(SBFont.monoSmallMedium)
+            }
+            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            .help("Toggle command starters and quick actions (⌘K)")
+            .accessibilityIdentifier("header.commandStarters")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(commandFocused ? Color.sbAccent : Color.sbWire, lineWidth: 1)
+        }
+    }
+
+    private func submitCommandBar() {
+        if let parsed = store.parsedCommand {
+            store.executeCommand(parsed)
+            commandFocused = false
+            return
+        }
+        let hits = CommandDropdownSearch.matchingResources(query: store.commandQuery, store: store)
+        if let first = hits.first {
+            store.focus(first.id, forceTrace: true)
+            commandFocused = false
+            return
+        }
+        let ops = CommandDropdownSearch.matchingOperations(query: store.commandQuery)
+        if let op = ops.first {
+            store.commandQuery = ""
+            store.commandStartersOpen = false
+            commandFocused = false
+            store.present(.operation(NativeRequest(op)))
+        }
+    }
+
+    // MARK: Right Header Pills (Changes, Disk, + New)
+
+    private var changesPill: some View {
+        let unseen = store.unseenChangeCount
+        let running = store.runningJobs.count
+        return SBPillButton(active: store.deckMode == .changes && store.deckHeight != .min) {
+            store.openUtility(.changes)
+        } label: {
+            HStack(spacing: 5) {
+                if running > 0 {
+                    ProgressView().controlSize(.mini)
+                } else if unseen > 0 {
+                    Circle().fill(Color.sbAccent).frame(width: 6.5, height: 6.5)
+                }
+                Text(running > 0 ? "Running \(running)" : (unseen > 0 ? "Since \(store.lastVisitTimeLabel) · \(unseen)" : "Changes"))
+                    .font(SBFont.monoSmallMedium)
+            }
+        }
+        .fixedSize()
+        .help("Changes and jobs since your last visit")
+        .accessibilityIdentifier("header.changesPill")
+    }
+
+    private var diskReclaimPill: some View {
+        let df = store.diskUsage
+        let reclaimable = df?.reclaimableBytes ?? 0
+        let activeFrac = df?.activeFraction ?? 0
+        let reclaimFrac = df?.reclaimableFraction ?? 0
+        return SBPillButton(active: store.deckMode == .disk && store.deckHeight != .min) {
+            store.openUtility(.disk)
+        } label: {
+            HStack(spacing: 5) {
+                DiskMiniBar(activeFraction: activeFrac, reclaimFraction: reclaimFrac)
+                Text(reclaimable > 0 ? "\(SystemDiskUsage.formatCompact(reclaimable)) free" : "Disk clean")
+                    .font(SBFont.monoSmallMedium)
+            }
+        }
+        .fixedSize()
+        .help("Open disk usage and safe cleanup (container system df)")
+        .accessibilityIdentifier("header.diskPill")
+    }
+
+    private var newButton: some View {
+        Button {
+            store.openUtility(.create)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .bold))
+                Text("New")
+                Text("⌘N")
+                    .font(SBFont.monoSmall)
+            }
+        }
+        .buttonStyle(SBButtonStyle(tone: .primary))
+        .fixedSize()
+        .help("Run container, pull image, or build image (⌘N)")
+        .accessibilityIdentifier("header.newButton")
+    }
+}
+
+// MARK: - Segmented Host Bar in Header
+
+private struct HostSegmentedBar: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        HStack(spacing: 0) {
+            segment(id: .engine, help: "Inspect Apple Container engine") {
+                SBIcon(kind: .engine, size: 12, color: .sbInk2)
+                SBStatusGlyph(status: store.statusKind(for: .engine), size: 8)
+                Text(store.installedVersion ?? (store.engine.isRunning ? "1.7+" : "off"))
+                    .font(SBFont.monoSmallMedium)
+                if store.availableUpdate != nil {
+                    Circle().fill(Color.sbAccent).frame(width: 5.5, height: 5.5)
+                }
+            }
+            divider
+            segment(id: .builder, help: "Inspect BuildKit builder") {
+                SBIcon(kind: .builder, size: 11, color: .sbInk2)
+                SBStatusGlyph(status: store.statusKind(for: .builder), size: 7.5)
+                Text("BLD").font(SBFont.monoSmallMedium)
+            }
+            divider
+            segment(id: .dns, help: "Inspect local container DNS") {
+                SBIcon(kind: .dns, size: 11, color: .sbInk2)
+                Text("DNS").font(SBFont.monoSmallMedium)
+            }
+            divider
+            segment(id: .registry(store.registries.first?.hostname ?? ""), help: "Inspect registry logins") {
+                SBIcon(kind: .registry, size: 11, color: .sbInk2)
+                Text("REG").font(SBFont.monoSmallMedium)
+            }
+            divider
+            HostSegmentButton(active: store.hostPopoverOpen, horizontalPadding: 6) {
+                store.commandStartersOpen = false
+                store.hostPopoverOpen.toggle()
+            } label: {
+                Text("▾").font(SBFont.monoSmallMedium)
+            }
+            .help("Toggle host runtime fabric details (⇧⌘E)")
+            .accessibilityLabel("Toggle host fabric details")
+        }
+        .frame(height: 26)
+        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(Color.sbWire, lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .fixedSize()
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.sbDivider).frame(width: 1, height: 24)
+    }
+
+    private func segment<Label: View>(id: SwitchboardResourceID, help: String, @ViewBuilder label: @escaping () -> Label) -> some View {
+        let on = store.deckMode == .resource && store.activeTarget == id && store.traceActive
+        return HostSegmentButton(active: on) {
+            store.focus(id, forceTrace: true)
+        } label: {
+            HStack(spacing: 4) { label() }
+        }
+        .help(help)
+    }
+}
+
+private struct HostSegmentButton<Label: View>: View {
+    let active: Bool
+    var horizontalPadding: CGFloat = 7
+    let action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @ViewState<Bool> private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .foregroundStyle(active ? Color.sbAccent : Color.sbInk)
+                .padding(.horizontal, horizontalPadding)
+                .frame(maxHeight: .infinity)
+                .background(active ? Color.sbAccentSoft : (hovering ? Color.sbHover : Color.clear))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+// MARK: - Mini Disk Usage Bar
+
+private struct DiskMiniBar: View {
+    let activeFraction: Double
+    let reclaimFraction: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(geo.size.width - 2, 0)
+            let actW = w * activeFraction
+            let recW = w * reclaimFraction
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Color.sbWell)
+                HStack(spacing: 0) {
+                    if actW > 0 {
+                        Rectangle().fill(Color.sbInk2).frame(width: actW)
+                    }
+                    if recW > 0 {
+                        Rectangle().fill(Color.sbAccent).frame(width: recW)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(1)
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .strokeBorder(Color.sbWire, lineWidth: 1)
+            }
+        }
+        .frame(width: 26, height: 8)
+    }
+}
+
+// MARK: - Host Fabric Popover
+
+struct HostFabricPopover: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let engineBusy = store.isBusy("engine")
+        let builderBusy = store.isBusy("builder")
+        let bldRunning = store.builderStatus?.running == true
+        let dnsSub: String = {
+            if !store.dnsDomains.isEmpty {
+                return store.dnsDomains.map(\.domain).joined(separator: ", ") + " · config.toml"
+            }
+            if !store.dnsDefaults.domain.isEmpty {
+                return "default domain \(store.dnsDefaults.domain) · config.toml"
+            }
+            return "No custom domains · ~/.config/container/config.toml"
+        }()
+        let regSub: String = {
+            if store.registries.isEmpty {
+                return "No saved logins · macOS Keychain"
+            }
+            return store.registries.map { $0.username.isEmpty ? $0.hostname : "\($0.hostname) (\($0.username))" }.joined(separator: ", ")
+        }()
+        let engSub: String = {
+            var parts: [String] = []
+            if let v = store.installedVersion { parts.append(v) }
+            if let info = store.systemStatus {
+                parts.append(info.hostArch)
+                if info.hostCPUs > 0 { parts.append("\(info.hostCPUs) CPU") }
+            }
+            parts.append(store.engine.isRunning ? "running" : "stopped")
+            return parts.joined(separator: " · ")
+        }()
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Host runtime fabric · macOS 27")
+                    .font(SBFont.bodySemibold)
+                    .foregroundStyle(Color.sbInk)
+                Spacer()
+                Button("Close") { store.hostPopoverOpen = false }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+
+            if let update = store.availableUpdate {
+                HStack(spacing: 8) {
+                    Text("Apple Container \(update.version) available")
+                        .font(SBFont.secondaryMedium)
+                        .foregroundStyle(Color.sbAccent)
+                    Spacer()
+                    Button("View") { store.present(.engine) }
+                        .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color.sbAccentLine, lineWidth: 1)
+                }
+            }
+
+            // Engine tile
+            hostTile(
+                id: .engine,
+                icon: .engine,
+                status: store.statusKind(for: .engine),
+                name: "engine",
+                code: "ENG",
+                sub: engSub
+            ) {
+                if store.engine.isRunning {
+                    Button("Restart") {
+                        store.hostPopoverOpen = false
+                        store.confirm(
+                            title: "Restart Apple Container?",
+                            message: "All running containers stop and do not start again on their own.",
+                            confirmTitle: "Restart",
+                            destructive: true
+                        ) { store.restartEngine() }
+                    }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(engineBusy)
+                } else if store.engine.isInstalled {
+                    Button(engineBusy ? "Starting…" : "Start") { store.startEngine() }
+                        .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                        .disabled(engineBusy)
+                }
+            }
+
+            // Builder tile
+            hostTile(
+                id: .builder,
+                icon: .builder,
+                status: store.statusKind(for: .builder),
+                name: store.builderStatus?.id ?? "builder",
+                code: "BLD",
+                sub: store.builderStatus?.summary ?? "BuildKit · not started"
+            ) {
+                Button(builderBusy ? "Working…" : (bldRunning ? "Stop" : "Start")) {
+                    bldRunning ? store.stopBuilder() : store.startBuilder()
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .disabled(builderBusy || !store.engine.isRunning)
+            }
+
+            // DNS tile
+            hostTile(
+                id: .dns,
+                icon: .dns,
+                status: .none,
+                name: store.displayName(for: .dns),
+                code: "DNS",
+                sub: dnsSub
+            ) {
+                Button("Defaults") { store.present(.engine) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+
+            // Registry tile
+            hostTile(
+                id: .registry(store.registries.first?.hostname ?? ""),
+                icon: .registry,
+                status: .none,
+                name: store.registries.first?.hostname ?? "registries",
+                code: "REG",
+                sub: regSub
+            ) {
+                if let op = NativeOperation.named("registry login") {
+                    Button("Log in") { store.present(.operation(NativeRequest(op))) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                }
+            }
+
+            Rectangle().fill(Color.sbDivider).frame(height: 1)
+
+            HStack(spacing: 6) {
+                Button("Engine & DNS") { store.present(.engine) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                Button("All \(NativeOperation.all.count) CLI") { store.present(.catalog) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                Spacer()
+                Button("Settings") { store.present(.settings) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+        }
+        .padding(10)
+        .frame(width: 392)
+        .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.sbWire, lineWidth: 1)
+        }
+        .shadow(color: Color.sbShadow, radius: 18, y: 8)
+        .onExitCommand { store.hostPopoverOpen = false }
+        .accessibilityIdentifier("header.hostPopover")
+    }
+
+    private func hostTile<Action: View>(
+        id: SwitchboardResourceID,
+        icon: SBIconKind,
+        status: SBStatusKind,
+        name: String,
+        code: String,
+        sub: String,
+        @ViewBuilder action: () -> Action
+    ) -> some View {
+        let highlighted = store.deckMode == .resource && store.activeTarget == id && store.traceActive
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Button {
+                    store.focus(id, forceTrace: true)
+                } label: {
+                    HStack(spacing: 6) {
+                        SBIcon(kind: icon, size: 12, color: .sbInk2)
+                        if status != .none { SBStatusGlyph(status: status, size: 8.5) }
+                        Text(name)
+                            .font(SBFont.rowName)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        SBTag(text: code)
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                action()
+            }
+            Text(sub)
+                .font(SBFont.monoSmall)
+                .foregroundStyle(Color.sbInk2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .sbHostTile(kind: icon, highlighted: highlighted)
+    }
+}
+
+// MARK: - Inline ⌘K Command Dropdown
+
+struct CommandDropdownOverlay: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = store.parsedCommand
+        let resources = q.isEmpty ? [] : CommandDropdownSearch.matchingResources(query: q, store: store)
+        let ops = q.isEmpty ? [] : CommandDropdownSearch.matchingOperations(query: q)
+        let showStarters = store.commandStartersOpen && q.isEmpty
+
+        if parsed != nil || !resources.isEmpty || !ops.isEmpty || showStarters {
+            VStack(alignment: .leading, spacing: 6) {
+                if let parsed {
+                    parsedCard(parsed)
+                }
+
+                if showStarters {
+                    startersList
+                }
+
+                if !resources.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Matching resources")
+                            .font(SBFont.sectionTitle)
+                            .foregroundStyle(Color.sbInk2)
+                            .padding(.horizontal, 5)
+                        ForEach(resources) { hit in
+                            resourceRow(hit)
+                        }
+                    }
+                }
+
+                if !ops.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Native CLI commands")
+                            .font(SBFont.sectionTitle)
+                            .foregroundStyle(Color.sbInk2)
+                            .padding(.horizontal, 5)
+                        ForEach(ops) { op in
+                            Button {
+                                store.commandQuery = ""
+                                store.commandStartersOpen = false
+                                store.present(.operation(NativeRequest(op)))
+                            } label: {
+                                HStack(spacing: 6) {
+                                    SBTag(text: op.group.uppercased())
+                                    Text(op.title)
+                                        .font(SBFont.bodyMedium)
+                                        .foregroundStyle(Color.sbInk)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 6)
+                                    Text("container " + op.id)
+                                        .font(SBFont.monoSmall)
+                                        .foregroundStyle(Color.sbInk2)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 6).frame(height: 26)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(DropdownRowButtonStyle())
+                        }
+                    }
+                }
+            }
+            .padding(8)
+            .frame(width: 480)
+            .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.sbWire, lineWidth: 1)
+            }
+            .shadow(color: Color.sbShadow, radius: 20, y: 10)
+            .accessibilityIdentifier("header.commandDropdown")
+        }
+    }
+
+    private func parsedCard(_ parsed: SwitchboardCommandParser.Parsed) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(parsed.title)
+                    .font(SBFont.bodySemibold)
+                    .foregroundStyle(parsed.isWarning ? Color.sbWarn : Color.sbInk)
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                Button(parsed.buttonLabel) {
+                    store.executeCommand(parsed)
+                }
+                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+            }
+            Text("$ " + parsed.cliPreview)
+                .font(SBFont.monoSmall)
+                .foregroundStyle(Color.sbInk2)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 7)
+        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(parsed.isWarning ? Color.sbWarnLine : Color.sbAccentLine, lineWidth: 1)
+        }
+    }
+
+    private var startersList: some View {
+        let firstCtr = store.containers.first?.name ?? "web"
+        let starters: [(phrase: String, cli: String)] = [
+            ("run nginx on 8080", "container run --detach --name nginx-8080 -p 8080:80 nginx:alpine"),
+            ("logs \(firstCtr)", "container logs -f \(firstCtr)"),
+            ("pull alpine:latest", "container image pull alpine:latest"),
+            ("shell \(firstCtr)", "container exec -it \(firstCtr) /bin/sh"),
+            ("system df", "container system df"),
+            ("kubeconfig", "container cluster write-config")
+        ]
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("Run a command or filter any resource")
+                    .font(SBFont.sectionTitle)
+                    .foregroundStyle(Color.sbInk2)
+                Spacer()
+                Button("All \(NativeOperation.all.count) CLI…") {
+                    store.commandStartersOpen = false
+                    store.present(.catalog)
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+            .padding(.horizontal, 4)
+
+            ForEach(starters, id: \.phrase) { s in
+                Button {
+                    store.commandQuery = s.phrase
+                    store.commandStartersOpen = false
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(s.phrase)
+                            .font(SBFont.mono)
+                            .foregroundStyle(Color.sbInk)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Text("$ " + s.cli)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbAccent)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .padding(.horizontal, 6).frame(height: 26)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(DropdownRowButtonStyle())
+            }
+        }
+    }
+
+    private func resourceRow(_ hit: CommandDropdownSearch.ResourceHit) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                store.focus(hit.id, forceTrace: true)
+            } label: {
+                HStack(spacing: 6) {
+                    SBIcon(kind: hit.icon, size: 12, color: hit.isBad ? .sbBad : .sbInk2)
+                    SBTag(text: hit.id.code)
+                    Text(hit.name)
+                        .font(SBFont.rowName)
+                        .foregroundStyle(Color.sbInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    Text(hit.meta)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(hit.isBad ? Color.sbBad : Color.sbInk2)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 5).frame(height: 26)
+                .contentShape(.rect)
+            }
+            .buttonStyle(DropdownRowButtonStyle())
+
+            if let port = hit.port, let url = hit.portURL {
+                Button("\(port) ↗") {
+                    store.commandQuery = ""
+                    store.commandStartersOpen = false
+                    store.openPort(url, for: hit.id)
+                }
+                .buttonStyle(SBButtonStyle(tone: .plug, compact: true))
+            }
+            if hit.canLogs {
+                Button("Logs") { store.focus(hit.id, subTab: .logsExec, forceTrace: true) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+            if hit.canShell {
+                Button("Shell") {
+                    store.focus(hit.id, subTab: .logsExec, forceTrace: true)
+                    if case .container(let id) = hit.id, let c = store.containers.first(where: { $0.id == id }) {
+                        store.openShell(c)
+                    } else if case .clusterNode(_, let node) = hit.id {
+                        store.openNodeShell(node)
+                    } else if case .machine(let name) = hit.id {
+                        store.openMachineInTerminal(name)
+                    }
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            }
+        }
+    }
+}
+
+private struct DropdownRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HoverView(configuration: configuration)
+    }
+    private struct HoverView: View {
+        let configuration: Configuration
+        @ViewState<Bool> private var hovering = false
+        var body: some View {
+            configuration.label
+                .background(hovering || configuration.isPressed ? Color.sbHover : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+enum CommandDropdownSearch {
+    struct ResourceHit: Identifiable {
+        let id: SwitchboardResourceID
+        let icon: SBIconKind
+        let name: String
+        let meta: String
+        let isBad: Bool
+        let port: String?
+        let portURL: URL?
+        let canLogs: Bool
+        let canShell: Bool
+    }
+
+    @MainActor
+    static func matchingResources(query: String, store: Store) -> [ResourceHit] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        var hits: [ResourceHit] = []
+
+        func matches(_ fields: [String]) -> Bool {
+            fields.contains { $0.lowercased().contains(q) }
+        }
+
+        for c in store.containers {
+            let nets = c.details?.networks.map(\.name).joined(separator: " ") ?? "default"
+            let ips = c.details?.networks.map(\.address).joined(separator: " ") ?? ""
+            if matches([c.name, c.image, c.state, c.ports, nets, ips, "ctr"]) {
+                let firstPort = c.portMappings.first(where: { $0.url != nil })
+                let bad = SwitchboardFault.isFaultedState(c.state)
+                hits.append(ResourceHit(
+                    id: .container(c.id),
+                    icon: .container,
+                    name: c.name,
+                    meta: store.liveMetrics[c.id]?.compactLabel ?? c.state,
+                    isBad: bad,
+                    port: firstPort.map { ":\($0.hostPort)" },
+                    portURL: firstPort?.url,
+                    canLogs: true,
+                    canShell: c.running
+                ))
+            }
+        }
+
+        for clu in store.clusters {
+            if matches([clu.name, clu.kubernetesVersion, clu.stateText, "clu", "k8s"]) {
+                hits.append(ResourceHit(
+                    id: .cluster(clu.name), icon: .cluster, name: clu.name, meta: clu.stateText,
+                    isBad: clu.state == .degraded, port: nil, portURL: nil, canLogs: true, canShell: false
+                ))
+            }
+            for node in clu.nodes where matches([node.name, clu.name, node.roleText, node.state, "node"]) {
+                hits.append(ResourceHit(
+                    id: .clusterNode(cluster: clu.name, node: node.name), icon: .node, name: node.name,
+                    meta: node.state, isBad: !node.running, port: nil, portURL: nil, canLogs: true, canShell: node.running
+                ))
+            }
+        }
+
+        for vm in store.machines where matches([vm.name, vm.state, vm.ip, "vm", "machine"]) {
+            hits.append(ResourceHit(
+                id: .machine(vm.name), icon: .machine, name: vm.name, meta: vm.metaSummary,
+                isBad: false, port: nil, portURL: nil, canLogs: true, canShell: vm.running
+            ))
+        }
+
+        for vs in store.volumeSummaries where matches([vs.volume.name, vs.mountSummary, "vol"]) {
+            hits.append(ResourceHit(
+                id: .volume(vs.volume.name), icon: .volume, name: vs.volume.name, meta: vs.volume.sizeLabel,
+                isBad: false, port: nil, portURL: nil, canLogs: false, canShell: false
+            ))
+        }
+
+        for img in store.images where matches([img.reference, img.repository, img.tag, "img"]) {
+            hits.append(ResourceHit(
+                id: .image(img.reference), icon: .image, name: store.displayName(for: .image(img.reference)),
+                meta: img.size, isBad: false, port: nil, portURL: nil, canLogs: false, canShell: false
+            ))
+        }
+
+        return Array(hits.prefix(6))
+    }
+
+    static func matchingOperations(query: String) -> [NativeOperation] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        return Array(NativeOperation.all.filter {
+            $0.title.localizedCaseInsensitiveContains(q) || $0.id.localizedCaseInsensitiveContains(q) || $0.group.localizedCaseInsensitiveContains(q)
+        }.prefix(5))
+    }
+}
+
+// MARK: - Conditional Fault Strip (Collapses to 0 pt When Healthy)
+
+struct FaultStripView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let faults = store.activeFaults
+        if !faults.isEmpty {
+            HStack(spacing: 10) {
+                HStack(spacing: 5) {
+                    SBStatusGlyph(status: .bad, size: 9)
+                    Text("ATTENTION")
+                        .font(SBFont.sectionTitle)
+                        .foregroundStyle(Color.sbBad)
+                }
+                .fixedSize()
+
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) {
+                        ForEach(faults) { fault in
+                            HStack(spacing: 6) {
+                                Rectangle().fill(Color.sbBadLine).frame(width: 1, height: 18)
+                                SBTag(text: fault.code)
+                                Text(fault.name)
+                                    .font(SBFont.rowName)
+                                    .foregroundStyle(Color.sbInk)
+                                    .lineLimit(1)
+                                Text(fault.reason)
+                                    .font(SBFont.button)
+                                    .foregroundStyle(Color.sbBad)
+                                    .lineLimit(1)
+                                Button(fault.primaryLabel) {
+                                    store.runFaultAction(fault.primaryAction)
+                                }
+                                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                                if let secLabel = fault.secondaryLabel, let secAct = fault.secondaryAction {
+                                    Button(secLabel) {
+                                        store.runFaultAction(secAct)
+                                    }
+                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                }
+                            }
+                            .fixedSize()
+                        }
+                    }
+                }
+                .scrollIndicators(.never)
+
+                Spacer(minLength: 4)
+
+                Text(store.globalCountRollup)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(Color.sbInk2)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .frame(minHeight: 34)
+            .background(Color.sbBadSoft)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.sbBadLine).frame(height: 1)
+            }
+            .accessibilityIdentifier("switchboard.faultStrip")
+        }
+    }
+}

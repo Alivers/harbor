@@ -7,21 +7,19 @@ typealias ViewState<Value> = SwiftUI.State<Value>
 
 @main struct HarborApp: App {
     @ViewState<Store> private var store = Store()
-    @ViewState<Backdrop> private var backdrop = Backdrop()
     @AppStorage(Preference.menuBarExtra) private var showMenuBarExtra = true
+
     var body: some Scene {
-        // One window: the store's sheet, spatial lens and activity state belong to a single place.
         Window("Harbor", id: "main") {
             RootView()
                 .environment(store)
-                .environment(backdrop)
-                .frame(minWidth: 1020, minHeight: 620)
-                .tint(.harbor)
+                .frame(minWidth: 1120, minHeight: 700)
+                .tint(.sbAccent)
         }
-        // No title bar: the Liquid Glass HUD floats directly over the Spatial Optics atmosphere.
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1220, height: 760)
+        .defaultSize(width: 1440, height: 900)
         .commands { HarborCommands(store: store) }
+
         MenuBarExtra(isInserted: $showMenuBarExtra) {
             MenuBarContent().environment(store)
         } label: {
@@ -33,6 +31,7 @@ typealias ViewState<Value> = SwiftUI.State<Value>
 struct HarborCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     let store: Store
+
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") {
@@ -43,32 +42,37 @@ struct HarborCommands: Commands {
             .keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("Run Container…") { store.present(.run(RunOptions())) }.keyboardShortcut("n")
-            Button("Pull Image…") { store.present(.pull) }.keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("Build Image…") { store.present(.build(BuildOptions())) }.keyboardShortcut("b", modifiers: [.command, .shift])
+            Button("New Container / Image") { store.openCreate(mode: .run) }.keyboardShortcut("n")
+            Button("Run Container (Advanced)…") { store.present(.run(RunOptions())) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Pull Image") { store.openCreate(mode: .pull) }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Build Image") { store.openCreate(mode: .build) }.keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
             Button("Load Image Archive…") { store.loadImages() }.keyboardShortcut("o")
         }
         CommandGroup(after: .toolbar) {
-            Button("Command Deck") { store.toggleCommandDeck() }.keyboardShortcut("k")
-            Button("Copy Agent Context JSON") { store.copyAgentContext(for: store.selectedOrbitTarget) }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
+            Button("Find or Run Command") { store.focusCommandBar() }.keyboardShortcut("k")
+            Button("Copy Context JSON") {
+                if case .container(let id) = store.activeTarget {
+                    store.copyAgentContext(for: id)
+                } else {
+                    store.copyAgentContext(for: nil)
+                }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .shift])
             Divider()
             Button("Refresh") { Task { await store.refresh() } }.keyboardShortcut("r")
         }
-        CommandMenu("Go") {
-            Button("Orbit") { store.activeLens = .orbit }.keyboardShortcut("1")
-            Button("Artifacts") { store.activeLens = .artifacts }.keyboardShortcut("2")
-            Button("Machines") { store.activeLens = .machines }.keyboardShortcut("3")
+        CommandMenu("Switchboard") {
+            Button("Toggle Column 01 · Networks & Containers") { store.toggleColumn(1) }.keyboardShortcut("1")
+            Button("Toggle Column 02 · Clusters & VMs") { store.toggleColumn(2) }.keyboardShortcut("2")
+            Button("Toggle Column 03 · Volumes & Images") { store.toggleColumn(3) }.keyboardShortcut("3")
             Divider()
-            Button("Images") { store.activeLens = .artifacts; store.artifactSection = .images }.keyboardShortcut("4")
-            Button("Volumes") { store.activeLens = .artifacts; store.artifactSection = .volumes }.keyboardShortcut("5")
-            Button("Networks") { store.activeLens = .artifacts; store.artifactSection = .networks }.keyboardShortcut("6")
-            Button("Kubernetes") { store.activeLens = .machines; store.machineSection = .kubernetes }.keyboardShortcut("7")
-            Button("Linux Machines") { store.activeLens = .machines; store.machineSection = .linux }.keyboardShortcut("8")
+            Button("Changes Since Last Visit") { store.openUtility(.changes) }.keyboardShortcut("4")
+            Button("Disk Usage & Cleanup") { store.openUtility(.disk) }.keyboardShortcut("5")
             Divider()
-            Button("Engine") { store.toggleEnginePopover() }.keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("All Commands…") { store.present(.catalog) }
+            Button("Host Runtime Fabric") { store.hostPopoverOpen.toggle() }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Engine & DNS Defaults…") { store.present(.engine) }
+            Button("All \(NativeOperation.all.count) Native Commands…") { store.present(.catalog) }.keyboardShortcut("l")
         }
     }
 }
