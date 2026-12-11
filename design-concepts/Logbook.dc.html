@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbor logbook, mono</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:var(--accent)}a:hover{color:var(--accentHover)}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.btn{font:500 13px Inter,system-ui,sans-serif;min-height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--btn);color:var(--text);cursor:pointer}
+.btn:hover{background:var(--btnHover)}
+.btn:focus-visible,.chip:focus-visible,.cmd:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.chip{font:500 12px Inter,system-ui,sans-serif;min-height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.cmd{flex:1;min-width:0;height:44px;border:0;background:transparent;color:var(--text);font:400 15px 'JetBrains Mono',ui-monospace,monospace;outline:none}
+.cmd::placeholder{color:var(--text4)}
+</style>
+</helmet>
+<div style="{{paletteVars}};min-height:100vh;box-sizing:border-box;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column">
+
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line)">
+<div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:12px;height:12px;border-radius:50%;background:var(--borderStrong)"></span><span aria-hidden="true" style="width:12px;height:12px;border-radius:50%;background:var(--borderStrong)"></span><span aria-hidden="true" style="width:12px;height:12px;border-radius:50%;background:var(--borderStrong)"></span></div>
+<div style="font-weight:700;font-size:15px;letter-spacing:-0.01em">Harbor</div>
+<div style="font-size:13px;color:var(--text3)">Logbook · today</div>
+<div style="flex:1"></div>
+<div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);border:1px solid var(--line2);border-radius:999px;padding:6px 12px"><span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></span>Engine 1.7.1 running</div>
+</header>
+
+<section aria-label="Pinned" style="padding:16px 24px 8px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;gap:12px"><h2 style="margin:0;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--text3)">Pinned shelf</h2><span style="font-size:12px;color:var(--text4)">Live objects you keep an eye on. Everything else lives in the log.</span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">
+<sc-for list="{{pins}}" as="p" hint-placeholder-count="4">
+<button type="button" class="btn" onClick="{{p.jump}}" style="height:auto;padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:8px;border-radius:12px;background:var(--surface)">
+<span style="display:flex;align-items:center;gap:8px;width:100%"><span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:{{p.dot}}"></span><span class="mono" style="font-size:13px;font-weight:500">{{p.name}}</span><span style="flex:1"></span><span style="font-size:11px;color:var(--text3)">{{p.kind}}</span></span>
+<span style="display:flex;align-items:flex-end;gap:10px;width:100%"><span style="font-size:20px;font-weight:600;letter-spacing:-0.02em">{{p.metric}}</span><span style="font-size:12px;color:var(--text3);padding-bottom:3px">{{p.sub}}</span><span style="flex:1"></span><svg width="72" height="24" viewBox="0 0 72 24" aria-hidden="true"><polyline points="{{p.points}}" fill="none" style="stroke:{{p.dot}}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"></polyline></svg></span>
+</button>
+</sc-for>
+</div>
+</section>
+
+<div style="padding:8px 24px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--line)">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="5">
+<button type="button" class="{{f.cls}}" onClick="{{f.pick}}" aria-pressed="{{f.on}}">{{f.label}}</button>
+</sc-for>
+<div style="flex:1"></div>
+<span style="font-size:12px;color:var(--text4)">{{countLabel}}</span>
+</div>
+
+<main style="flex:1;padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px;max-width:1080px;width:100%;box-sizing:border-box;align-self:center">
+<sc-for list="{{shown}}" as="e" hint-placeholder-count="5">
+<article style="display:flex;gap:16px">
+<div style="width:64px;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-top:14px">
+<span class="mono" style="font-size:12px;color:var(--text3)">{{e.time}}</span>
+<span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;border:2px solid {{e.tone}}"></span>
+</div>
+<div style="flex:1;min-width:0;background:var(--surface);border:1px solid {{e.border}};border-radius:14px;overflow:hidden">
+<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)">
+<span class="mono" aria-hidden="true" style="color:var(--accent);font-size:13px">$</span>
+<code class="mono" style="font-size:13px;color:var(--textCode);overflow-x:auto;white-space:nowrap;flex:1;min-width:0">{{e.cmd}}</code>
+<button type="button" class="btn" style="min-height:26px;font-size:12px;padding:0 10px" onClick="{{e.rerun}}">Run again</button>
+</div>
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span style="font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:{{e.badgeBg}};color:{{e.tone}}">{{e.status}}</span><h3 style="margin:0;font-size:16px;font-weight:600;letter-spacing:-0.01em">{{e.title}}</h3></div>
+<sc-if value="{{e.hasDetail}}" hint-placeholder-val="{{true}}"><p style="margin:0;font-size:14px;line-height:1.5;color:var(--text2)">{{e.detail}}</p></sc-if>
+<sc-if value="{{e.hasNodes}}" hint-placeholder-val="{{false}}">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">
+<sc-for list="{{e.nodes}}" as="n" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:var(--well)"><span aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:{{n.dot}}"></span><span class="mono" style="font-size:12px">{{n.name}}</span><span style="flex:1"></span><span style="font-size:12px;color:var(--text3)">{{n.state}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{e.hasLines}}" hint-placeholder-val="{{false}}">
+<div class="mono" role="log" aria-label="Log output" style="background:var(--log);border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.7;color:var(--logText);overflow-x:auto">
+<sc-for list="{{e.lines}}" as="l" hint-placeholder-count="4"><div style="white-space:pre"><span style="color:var(--text4)">{{l.t}}  </span>{{l.m}}</div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{e.hasStats}}" hint-placeholder-val="{{false}}">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+<sc-for list="{{e.stats}}" as="s" hint-placeholder-count="4">
+<div style="padding:10px 12px;border-radius:8px;background:var(--well);display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:var(--text3)">{{s.k}}</span><span style="font-size:18px;font-weight:600">{{s.v}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{e.actions}}" as="a" hint-placeholder-count="3"><button type="button" class="{{a.cls}}">{{a.label}}</button></sc-for>
+</div>
+</div>
+</div>
+</article>
+</sc-for>
+</main>
+
+<footer style="position:sticky;bottom:0;padding:12px 24px 18px;background:var(--bg);border-top:1px solid var(--line)">
+<div style="max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:12px;color:var(--text4)">Try</span>
+<sc-for list="{{suggestions}}" as="s" hint-placeholder-count="4"><button type="button" class="chip mono" onClick="{{s.use}}">{{s.text}}</button></sc-for>
+</div>
+<div style="display:flex;align-items:center;gap:12px;padding:4px 6px 4px 16px;border-radius:12px;border:1px solid var(--borderStrong);background:var(--surface)">
+<span class="mono" aria-hidden="true" style="color:var(--accent)">›</span>
+<label for="harbor-cmd" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Command</label>
+<input id="harbor-cmd" class="cmd" type="text" autocomplete="off" placeholder="Type a container command, or what you want: run nginx on 8080" value="{{draft}}" onChange="{{onDraft}}" onKeyDown="{{onKey}}">
+<span style="font-size:12px;color:var(--text4)">⌘K</span>
+<button type="button" class="btn primary" onClick="{{submit}}">Run</button>
+</div>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"palette":{"editor":"enum","options":["graphite","paper","tide","mono"],"default":"mono"},"$preview":{"width":1440,"height":1520}}'>
+const TONE = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--info)' };
+const BG = { ok: 'var(--okBg)', warn: 'var(--warnBg)', bad: 'var(--badBg)', info: 'var(--infoBg)' };
+const SEED = [
+  { time: '13:42', group: 'clusters', tone: 'warn', status: 'Degraded', cmd: 'container cluster create --name cluster-dev --workers count=2,cpus=4,memory=8g --shared-image-store', title: 'cluster-dev is up, 2 of 3 nodes ready', detail: 'worker-2 stopped after boot. Pods are scheduling on worker-1 only.', nodes: [{ name: 'cluster-dev-control-plane', state: 'running', dot: TONE.ok }, { name: 'cluster-dev-worker-1', state: 'running', dot: TONE.ok }, { name: 'cluster-dev-worker-2', state: 'stopped', dot: TONE.bad }], actions: ['Restart worker-2', 'Open topology', 'Write kubeconfig'] },
+  { time: '13:44', group: 'containers', tone: 'ok', status: 'Running', cmd: 'container run -d --name web-api -p 8080:80 web-api:dev', title: 'web-api started', detail: 'Listening on localhost:8080 → 80 on network default.', actions: ['Open localhost:8080', 'Shell', 'Stop'] },
+  { time: '13:45', group: 'containers', tone: 'info', status: 'Following', cmd: 'container logs -f web-api', title: 'Logs for web-api', lines: [{ t: '13:45:02', m: 'listening on :80' }, { t: '13:45:09', m: 'GET /health 200 2ms' }, { t: '13:45:11', m: 'GET /api/orders 200 41ms' }, { t: '13:45:14', m: 'POST /api/orders 201 63ms' }], actions: ['Pause', 'Search', 'Pop out'] },
+  { time: '13:47', group: 'images', tone: 'bad', status: 'Failed', cmd: 'container image pull postgres:17', title: 'Pull failed: TLS handshake timeout', detail: 'registry-1.docker.io did not answer within 30 s. Nothing was changed locally.', actions: ['Retry', 'Copy error'] },
+  { time: '13:48', group: 'containers', tone: 'ok', status: 'Live', cmd: 'container stats web-api', title: 'web-api resource use', stats: [{ k: 'CPU', v: '0.12 cores' }, { k: 'Memory', v: '182 MiB / 1 GiB' }, { k: 'Network in', v: '1.4 MB' }, { k: 'Processes', v: '7' }], actions: ['Pin to shelf', 'Set limits'] }
+];
+const FILTERS = [['all', 'Everything'], ['containers', 'Containers'], ['clusters', 'Clusters'], ['images', 'Images'], ['errors', 'Needs attention']];
+const SUGGEST = ['stop web-api', 'cluster list --nodes', 'image ls', 'system df'];
+const PALETTES = {"graphite": "--bg:#121316;--surface:#18191D;--surface2:#141518;--well:#1F2025;--log:#0E0F11;--btn:#1C1D21;--btnHover:#25272C;--line:#26282D;--line2:#2E3035;--border:#34363C;--borderStrong:#3A3C42;--text:#E8E6E1;--textCode:#D6D3CC;--logText:#C9C6BF;--text2:#B9B6AF;--text3:#A3A19B;--text4:#8C8A85;--accent:#F2B45A;--accentHover:#F7CB85;--onAccent:#1A1408;--ok:var(--ok);--warn:#F2B45A;--bad:#F08A7E;--info:#9DB4F5;--idle:#6B6964;--okBg:rgba(94,194,176,0.15);--warnBg:rgba(242,180,90,0.15);--badBg:rgba(240,138,126,0.15);--infoBg:rgba(157,180,245,0.15)", "paper": "--bg:#F4F2ED;--surface:#FFFFFF;--surface2:#F8F7F3;--well:#F1EFEA;--log:#1E1F22;--btn:#FFFFFF;--btnHover:#F1EFEA;--line:#E4E1DA;--line2:#DAD6CE;--border:#CFCAC0;--borderStrong:#BDB7AC;--text:#1C1B19;--textCode:#2B2A27;--logText:#E4E2DC;--text2:#46443F;--text3:#5A5752;--text4:#6B6760;--accent:#1F4FD6;--accentHover:#1A43B5;--onAccent:#FFFFFF;--ok:#12775A;--warn:#9A5800;--bad:#B42318;--info:#1F4FD6;--idle:#8A857C;--okBg:rgba(18,119,90,0.1);--warnBg:rgba(154,88,0,0.1);--badBg:rgba(180,35,24,0.1);--infoBg:rgba(31,79,214,0.1)", "tide": "--bg:#0B1220;--surface:#111A2B;--surface2:#0E1626;--well:#17223A;--log:#070C16;--btn:#142036;--btnHover:#1B2A45;--line:#1C2840;--line2:#22304B;--border:#2A3A5A;--borderStrong:#334466;--text:#E6EDF7;--textCode:#CFDAEA;--logText:#C3D0E4;--text2:#AEBBD0;--text3:#93A2BB;--text4:#8495B0;--accent:#4CC9F0;--accentHover:#7DD8F4;--onAccent:#04131C;--ok:#3DDC97;--warn:#FFB454;--bad:#FF7A7A;--info:#8AB4FF;--idle:#5B6B86;--okBg:rgba(61,220,151,0.15);--warnBg:rgba(255,180,84,0.15);--badBg:rgba(255,122,122,0.15);--infoBg:rgba(138,180,255,0.15)", "mono": "--bg:#0F0F10;--surface:#171718;--surface2:#131314;--well:#1E1E20;--log:#0A0A0B;--btn:#1B1B1D;--btnHover:#252528;--line:#242426;--line2:#2C2C2F;--border:#333336;--borderStrong:#3D3D41;--text:#EDEDED;--textCode:#D4D4D4;--logText:#C8C8C8;--text2:#B4B4B4;--text3:#9C9C9C;--text4:#888888;--accent:#FF6A3D;--accentHover:#FF8A66;--onAccent:#1A0A04;--ok:#4ADE80;--warn:#FACC15;--bad:#F87171;--info:#A5B4FC;--idle:#6B6B6B;--okBg:rgba(74,222,128,0.15);--warnBg:rgba(250,204,21,0.15);--badBg:rgba(248,113,113,0.15);--infoBg:rgba(165,180,252,0.15)"};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { entries: SEED, filter: 'all', draft: '' }; }
+  add(text) {
+    const t = (text || '').trim(); if (!t) return;
+    const cmd = t.startsWith('container ') ? t : 'container ' + t;
+    const d = new Date(); const time = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const stop = /\bstop\b/.test(cmd);
+    const e = { time, group: /cluster/.test(cmd) ? 'clusters' : /image/.test(cmd) ? 'images' : 'containers', tone: stop ? 'warn' : 'info', status: stop ? 'Stopped' : 'Done', cmd, title: stop ? 'Container stopped' : 'Command finished', detail: 'Demo only: in Harbor this card would show the real output, live.', actions: ['Undo', 'Pin to shelf'] };
+    this.setState({ entries: this.state.entries.concat([e]), draft: '', filter: 'all' });
+  }
+  renderVals() {
+    const s = this.state;
+    const pts = (a) => a.map((v, i) => (i * 8) + ',' + (22 - v)).join(' ');
+    const pins = [
+      { name: 'web-api', kind: 'container', metric: '12%', sub: 'CPU', dot: TONE.ok, points: pts([4, 6, 5, 9, 7, 12, 10, 8, 11, 9]) },
+      { name: 'postgres', kind: 'container', metric: '241 MiB', sub: 'memory', dot: TONE.ok, points: pts([10, 10, 11, 11, 12, 12, 12, 13, 13, 13]) },
+      { name: 'cluster-dev', kind: 'cluster', metric: '2 / 3', sub: 'nodes ready', dot: TONE.warn, points: pts([14, 14, 14, 14, 14, 9, 9, 9, 9, 9]) },
+      { name: 'redis', kind: 'container', metric: 'Stopped', sub: '2 h ago', dot: 'var(--idle)', points: pts([6, 7, 6, 5, 2, 0, 0, 0, 0, 0]) }
+    ].map((p) => ({ ...p, jump: () => this.setState({ filter: p.kind === 'cluster' ? 'clusters' : 'containers' }) }));
+    const match = (e) => s.filter === 'all' || (s.filter === 'errors' ? (e.tone === 'bad' || e.tone === 'warn') : e.group === s.filter);
+    const shown = s.entries.filter(match).map((e, i) => ({
+      ...e, tone: TONE[e.tone], badgeBg: BG[e.tone], border: e.tone === 'bad' ? 'var(--bad)' : 'var(--line)',
+      hasDetail: !!e.detail, hasNodes: !!e.nodes, hasLines: !!e.lines, hasStats: !!e.stats,
+      nodes: e.nodes || [], lines: e.lines || [], stats: e.stats || [],
+      actions: e.actions.map((l, j) => ({ label: l, cls: j === 0 ? 'btn primary' : 'btn' })),
+      rerun: () => this.add(e.cmd)
+    }));
+    return {
+      paletteVars: PALETTES[this.props.palette] || PALETTES['mono'],
+      pins, shown, draft: s.draft,
+      countLabel: shown.length + ' of ' + s.entries.length + ' entries',
+      filters: FILTERS.map(([id, label]) => ({ label, on: s.filter === id ? 'true' : 'false', cls: s.filter === id ? 'chip on' : 'chip', pick: () => this.setState({ filter: id }) })),
+      suggestions: SUGGEST.map((t) => ({ text: t, use: () => this.setState({ draft: t }) })),
+      onDraft: (ev) => this.setState({ draft: ev.target.value }),
+      onKey: (ev) => { if (ev.key === 'Enter') this.add(s.draft); },
+      submit: () => this.add(s.draft)
+    };
+  }
+}
+</script>
+</body>
+</html>

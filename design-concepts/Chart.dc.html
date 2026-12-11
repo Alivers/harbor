@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbor chart, dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.b{font:500 12px Inter,system-ui,sans-serif;height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);cursor:pointer}
+.b:hover{background:var(--hover)}
+.b.p{background:var(--fill);border-color:var(--fill);color:var(--onFill)}
+.s{font:500 11.5px Inter,system-ui,sans-serif;height:22px;padding:0 10px;border-radius:999px;border:0;background:transparent;color:var(--ink2);cursor:pointer}
+.s.on{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+.s:disabled{opacity:.4;cursor:default}
+.chip{position:absolute;display:flex;align-items:center;gap:7px;height:28px;padding:0 10px 0 9px;box-sizing:border-box;border-radius:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit;white-space:nowrap;transition:border-color .15s,box-shadow .15s}
+.chip:hover{border-color:var(--ink3);box-shadow:0 2px 8px var(--shadow)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.world{transition:transform 520ms cubic-bezier(.2,.85,.25,1)}
+@media (prefers-reduced-motion: reduce){.world{transition:none}}
+</style>
+</helmet>
+<div style="{{vars}};height:900px;box-sizing:border-box;background:var(--canvas);color:var(--ink);font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;font-size:12px">
+
+<header style="height:48px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);position:relative;z-index:3;background:var(--canvas)">
+<div style="display:flex;gap:7px"><span aria-hidden="true" style="width:11px;height:11px;border-radius:50%;background:var(--line2)"></span><span aria-hidden="true" style="width:11px;height:11px;border-radius:50%;background:var(--line2)"></span><span aria-hidden="true" style="width:11px;height:11px;border-radius:50%;background:var(--line2)"></span></div>
+<span style="font-weight:600;font-size:13px;margin-left:6px">Harbor</span>
+<div role="group" aria-label="Zoom" style="display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--well)">
+<button type="button" class="{{segO}}" onClick="{{goOverview}}">Overview</button>
+<button type="button" class="{{segR}}" onClick="{{goRegion}}">Region</button>
+<button type="button" class="{{segD}}" disabled="{{noCard}}">Detail</button>
+</div>
+<div style="flex:1;display:flex;justify-content:center">
+<div style="width:360px;max-width:100%;position:relative">
+<div style="display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:8px;background:var(--well)">
+<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" fill="none" style="stroke:var(--ink2)" stroke-width="2.2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<label for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search</label>
+<input id="q" type="text" autocomplete="off" placeholder="Fly to…" value="{{query}}" onChange="{{onQuery}}" onKeyDown="{{onQueryKey}}" style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:400 12px Inter,system-ui,sans-serif;outline:none">
+<span class="m" style="font-size:10.5px;color:var(--ink2)">⌘K</span>
+</div>
+<sc-if value="{{hasResults}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;top:34px;left:0;right:0;background:var(--surface);border:1px solid var(--line2);border-radius:10px;padding:4px;box-shadow:0 12px 28px var(--shadow);display:flex;flex-direction:column">
+<sc-for list="{{results}}" as="r" hint-placeholder-count="3"><button type="button" onClick="{{r.go}}" style="display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--ink);cursor:pointer;font:inherit;text-align:left"><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:{{r.dot}}"></span><span class="m">{{r.name}}</span><span style="flex:1"></span><span style="color:var(--ink2);font-size:11px">{{r.where}}</span></button></sc-for>
+</div>
+</sc-if>
+</div>
+</div>
+<button type="button" class="b" onClick="{{goOverview}}">Fit</button>
+<button type="button" class="b" onClick="{{toggleList}}" aria-pressed="{{listOn}}">List</button>
+<span style="display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:11.5px"><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:var(--ok)"></span><span class="m">1.7.1</span></span>
+</header>
+
+<div style="flex:1;position:relative;overflow:hidden">
+<sc-if value="{{showMap}}" hint-placeholder-val="{{true}}">
+<div class="world" style="position:absolute;left:0;top:0;width:1700px;height:1040px;transform-origin:0 0;transform:{{transform}};background-image:radial-gradient(var(--grid) 1px, transparent 1.2px);background-size:20px 20px">
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="5">
+<div style="position:absolute;left:{{z.x}}px;top:{{z.y}}px;width:{{z.w}}px;height:{{z.h}}px;box-sizing:border-box;border-radius:14px;border:1px dashed {{z.edge}};background:{{z.fill}}"></div>
+<button type="button" onClick="{{z.focus}}" style="position:absolute;left:{{z.lx}}px;top:{{z.ly}}px;display:flex;align-items:center;gap:8px;height:22px;padding:0 4px;border:0;background:transparent;cursor:pointer;font:inherit;color:var(--ink2)"><span style="font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:{{z.labelColor}}">{{z.title}}</span><span class="m" style="font-size:10.5px">{{z.meta}}</span></button>
+</sc-for>
+<svg width="1700" height="1040" viewBox="0 0 1700 1040" aria-hidden="true" style="position:absolute;inset:0;overflow:visible">
+<sc-for list="{{buses}}" as="u" hint-placeholder-count="2"><line x1="{{u.x1}}" y1="{{u.y}}" x2="{{u.x2}}" y2="{{u.y}}" style="stroke:var(--bus)" stroke-width="2" stroke-linecap="round"></line></sc-for>
+<sc-for list="{{wires}}" as="w" hint-placeholder-count="12"><path d="{{w.d}}" fill="none" style="stroke:{{w.c}};opacity:{{w.o}}" stroke-width="1.25" stroke-dasharray="{{w.dash}}"></path></sc-for>
+</svg>
+<sc-for list="{{buses}}" as="u" hint-placeholder-count="2"><span class="m" style="position:absolute;left:{{u.lx}}px;top:{{u.ly}}px;font-size:10.5px;color:var(--ink2);background:var(--canvas);padding:0 6px">{{u.label}}</span></sc-for>
+<sc-for list="{{nodes}}" as="n" hint-placeholder-count="20">
+<button type="button" class="chip" onClick="{{n.open}}" aria-label="{{n.aria}}" style="left:{{n.x}}px;top:{{n.y}}px;border-color:{{n.edge}};background:{{n.bg}};box-shadow:{{n.ring}}">
+<span aria-hidden="true" style="width:6px;height:6px;border-radius:{{n.dotR}};background:{{n.dot}};flex:none"></span>
+<span class="m" style="font-size:12px;color:{{n.ink}}">{{n.name}}</span>
+<sc-if value="{{n.hasMeta}}" hint-placeholder-val="{{true}}"><span style="font-size:11px;color:var(--ink2)">{{n.meta}}</span></sc-if>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{listOn}}" hint-placeholder-val="{{false}}">
+<div style="position:absolute;inset:0;overflow:auto;padding:20px 28px;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:24px;align-content:start">
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="5">
+<section style="display:flex;flex-direction:column;gap:4px"><h2 style="margin:0 0 4px;font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink2)">{{z.title}} · {{z.meta}}</h2>
+<sc-for list="{{z.members}}" as="n" hint-placeholder-count="3"><button type="button" onClick="{{n.open}}" style="display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--ink);cursor:pointer;font:inherit;text-align:left"><span aria-hidden="true" style="width:6px;height:6px;border-radius:50%;background:{{n.dot}}"></span><span class="m">{{n.name}}</span><span style="flex:1"></span><span style="color:var(--ink2);font-size:11px">{{n.state}}</span></button></sc-for>
+</section>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{hasCard}}" hint-placeholder-val="{{false}}">
+<aside aria-label="Inspector" style="position:absolute;top:12px;right:12px;bottom:12px;width:380px;box-sizing:border-box;background:var(--surface);border:1px solid var(--line2);border-radius:14px;box-shadow:0 18px 48px var(--shadow);display:flex;flex-direction:column;overflow:hidden;z-index:2">
+<div style="padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)">
+<div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:{{card.dot}}"></span><h2 class="m" style="margin:0;font-size:13px;font-weight:500">{{card.name}}</h2><span style="flex:1"></span><button type="button" class="b" onClick="{{closeCard}}" aria-label="Close inspector" style="height:22px;padding:0 8px;font-size:11px">Esc</button></div>
+<div style="color:var(--ink2);font-size:11.5px">{{card.state}} · {{card.where}} · {{card.meta}}</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="b p">{{card.action}}</button><button type="button" class="b">Shell</button><button type="button" class="b">Restart</button><button type="button" class="b" style="color:var(--bad)">Delete</button></div>
+</div>
+<div role="tablist" aria-label="Workbench" style="display:flex;gap:14px;padding:0 14px;border-bottom:1px solid var(--line)">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="height:32px;padding:0;border:0;background:transparent;font:500 11.5px Inter,system-ui,sans-serif;color:{{t.color}};box-shadow:inset 0 -1.5px 0 {{t.edge}};cursor:pointer">{{t.label}}</button></sc-for>
+</div>
+<div style="flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column">
+<sc-for list="{{rows}}" as="row" hint-placeholder-count="6"><div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.45"><span class="m" style="width:84px;flex:none;color:var(--ink2)">{{row.k}}</span><span class="m" style="word-break:break-all">{{row.v}}</span></div></sc-for>
+</div>
+<div style="height:34px;flex:none;padding:0 14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;background:var(--well)"><span class="m" style="color:var(--accent);font-size:11.5px">›</span><span class="m" style="font-size:11.5px;color:var(--ink2)">exec {{card.name}}</span></div>
+</aside>
+</sc-if>
+
+<sc-if value="{{showMap}}" hint-placeholder-val="{{true}}">
+<nav aria-label="Minimap" style="position:absolute;left:12px;bottom:12px;width:170px;height:104px;border-radius:10px;background:var(--surface);border:1px solid var(--line2);overflow:hidden;z-index:1">
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="5"><button type="button" onClick="{{z.focus}}" aria-label="Go to {{z.title}}" style="position:absolute;left:{{z.mx}}px;top:{{z.my}}px;width:{{z.mw}}px;height:{{z.mh}}px;border-radius:2px;border:0;padding:0;cursor:pointer;background:{{z.mini}}"></button></sc-for>
+<div aria-hidden="true" style="position:absolute;left:{{view.x}}px;top:{{view.y}}px;width:{{view.w}}px;height:{{view.h}}px;border:1.25px solid var(--accent);border-radius:2px;pointer-events:none;transition:all 520ms cubic-bezier(.2,.85,.25,1)"></div>
+</nav>
+<div style="position:absolute;right:12px;bottom:12px;font-size:11px;color:var(--ink2)">{{hint}}</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"appearance":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+const PAL = {
+  dark: '--canvas:#0E0E0F;--surface:#19191B;--well:#1D1D20;--hover:#232327;--line:#232327;--line2:#303034;--grid:rgba(255,255,255,0.07);--bus:#3A3A3F;--ink:#EDEDED;--ink2:#A8A8AD;--ink3:#6E6E75;--accent:#FF7A50;--fill:#FF6A3D;--onFill:#1A0A04;--ok:#4ADE80;--warn:#FACC15;--bad:#F87171;--idle:#5C5C63;--shadow:rgba(0,0,0,0.45);--zone:rgba(255,255,255,0.015)',
+  light: '--canvas:#F5F5F4;--surface:#FFFFFF;--well:#EBEBE9;--hover:#F3F3F1;--line:#E8E8E6;--line2:#DDDDDA;--grid:rgba(0,0,0,0.08);--bus:#C9C9C5;--ink:#18181B;--ink2:#52525B;--ink3:#A1A1A6;--accent:#B23A0A;--fill:#C2410C;--onFill:#FFFFFF;--ok:#166534;--warn:#854D0E;--bad:#B91C1C;--idle:#8C8C88;--shadow:rgba(0,0,0,0.10);--zone:rgba(0,0,0,0.012)'
+};
+const ST = { ok: 'var(--ok)', bad: 'var(--bad)', warn: 'var(--warn)', idle: 'var(--idle)', port: 'var(--accent)' };
+const ZONES = [
+  { id: 'machines', title: 'Engine & machines', x: 640, y: 40, w: 760, h: 100 },
+  { id: 'default', title: 'default network', x: 160, y: 180, w: 820, h: 520 },
+  { id: 'backend', title: 'backend network', x: 1040, y: 180, w: 500, h: 400 },
+  { id: 'cluster', title: 'cluster-dev', x: 1040, y: 620, w: 500, h: 330 },
+  { id: 'images', title: 'Images & volumes', x: 160, y: 740, w: 820, h: 210 }
+];
+// kind: c container, p port, v volume, i image, n node, e engine, m machine
+const NODES = [
+  { id: 'engine', z: 'machines', k: 'e', name: 'engine', meta: '1.7.1 · running', s: 'ok', x: 680, y: 76 },
+  { id: 'builder', z: 'machines', k: 'm', name: 'builder', meta: 'BuildKit · 4 CPU', s: 'ok', x: 900, y: 76 },
+  { id: 'devbox', z: 'machines', k: 'm', name: 'devbox', meta: 'stopped', s: 'idle', x: 1110, y: 76 },
+  { id: 'p8080', z: 'default', k: 'p', name: ':8080', meta: '→ 80', s: 'port', x: 230, y: 236 },
+  { id: 'p5432', z: 'default', k: 'p', name: ':5432', meta: '', s: 'port', x: 500, y: 236 },
+  { id: 'web-api', z: 'default', k: 'c', name: 'web-api', meta: '12%', s: 'ok', x: 220, y: 330, state: 'running' },
+  { id: 'postgres', z: 'default', k: 'c', name: 'postgres', meta: '241M', s: 'ok', x: 470, y: 330, state: 'running' },
+  { id: 'worker', z: 'default', k: 'c', name: 'worker', meta: '3%', s: 'ok', x: 720, y: 330, state: 'running' },
+  { id: 'redis', z: 'default', k: 'c', name: 'redis', meta: 'exited 2h', s: 'idle', x: 220, y: 520, state: 'stopped' },
+  { id: 'pgdata', z: 'default', k: 'v', name: 'pgdata', meta: '1.3G rw', s: 'ok', x: 470, y: 610 },
+  { id: 'cfg', z: 'default', k: 'v', name: 'app-config', meta: 'ro', s: 'ok', x: 680, y: 610 },
+  { id: 'p9000', z: 'backend', k: 'p', name: ':9000', meta: '', s: 'port', x: 1100, y: 236 },
+  { id: 'billing', z: 'backend', k: 'c', name: 'billing', meta: '6%', s: 'ok', x: 1090, y: 330, state: 'running' },
+  { id: 'queue', z: 'backend', k: 'c', name: 'queue', meta: 'crash loop ×4', s: 'bad', x: 1290, y: 330, state: 'restarting' },
+  { id: 'cp', z: 'cluster', k: 'n', name: 'control-plane', meta: '4 CPU · 8G', s: 'ok', x: 1180, y: 680, state: 'running' },
+  { id: 'w1', z: 'cluster', k: 'n', name: 'worker-1', meta: 'ready', s: 'ok', x: 1090, y: 850, state: 'running' },
+  { id: 'w2', z: 'cluster', k: 'n', name: 'worker-2', meta: 'not ready', s: 'bad', x: 1320, y: 850, state: 'stopped' },
+  { id: 'i1', z: 'images', k: 'i', name: 'web-api:dev', meta: '182M', s: 'ok', x: 200, y: 800 },
+  { id: 'i2', z: 'images', k: 'i', name: 'postgres:17', meta: '438M', s: 'ok', x: 380, y: 800 },
+  { id: 'i3', z: 'images', k: 'i', name: 'kindest/node', meta: '1.0G', s: 'idle', x: 560, y: 800 },
+  { id: 'i4', z: 'images', k: 'i', name: '+11', meta: '2.9G unused', s: 'idle', x: 760, y: 800 },
+  { id: 'v3', z: 'images', k: 'v', name: 'cache', meta: 'unused', s: 'idle', x: 200, y: 880 }
+];
+const EDGES = [['p8080', 'web-api', 'port'], ['p5432', 'postgres', 'port'], ['p9000', 'billing', 'port'], ['pgdata', 'postgres', 'rw'], ['cfg', 'worker', 'ro'], ['cfg', 'web-api', 'ro'], ['cp', 'w1', 'k8s'], ['cp', 'w2', 'k8s'], ['i1', 'web-api', 'img'], ['i2', 'postgres', 'img']];
+const BUSES = [{ z: 'default', x1: 200, x2: 940, y: 440, label: 'default · 192.168.64.0/24' }, { z: 'backend', x1: 1080, x2: 1500, y: 440, label: 'backend · 192.168.65.0/24' }];
+const VW = 1440, VH = 852, WW = 1700, WH = 1040, MS = 170 / WW;
+const TABS = ['Overview', 'Logs', 'Stats', 'Files', 'Inspect'];
+const wOf = (n) => 26 + n.name.length * 7.3 + (n.meta ? 8 + n.meta.length * 6.2 : 0);
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { level: 'overview', focus: null, card: null, tab: 'Overview', query: '', list: false }; }
+  cam() {
+    const s = this.state; const z = ZONES.find((r) => r.id === s.focus);
+    if (s.level === 'overview' || !z) { const k = Math.min(VW / WW, VH / WH) * 0.97; return { k, tx: (VW - WW * k) / 2, ty: (VH - WH * k) / 2 }; }
+    const side = s.card ? 400 : 0, vw = VW - side;
+    const k = Math.min(vw * 0.84 / z.w, VH * 0.8 / z.h, 1.7);
+    return { k, tx: vw / 2 - (z.x + z.w / 2) * k, ty: VH / 2 - (z.y + z.h / 2) * k };
+  }
+  fly(zone, card) { this.setState({ level: card ? 'detail' : 'region', focus: zone, card: card || null, tab: 'Overview', query: '', list: false }); }
+  renderVals() {
+    const s = this.state; const { k, tx, ty } = this.cam(); const far = k < 0.95;
+    const byId = {}; NODES.forEach((n) => { byId[n.id] = n; });
+    const ctr = (n) => ({ x: n.x + wOf(n) / 2, y: n.y + 14 });
+    const wires = [];
+    EDGES.forEach(([a, b, t]) => { const p = ctr(byId[a]), q = ctr(byId[b]); const my = (p.y + q.y) / 2;
+      wires.push({ d: 'M' + p.x + ' ' + p.y + ' C ' + p.x + ' ' + my + ', ' + q.x + ' ' + my + ', ' + q.x + ' ' + q.y, c: t === 'port' ? 'var(--accent)' : 'var(--ink3)', o: t === 'img' ? 0.45 : 0.9, dash: t === 'ro' || t === 'img' ? '4 4' : '' }); });
+    NODES.filter((n) => n.k === 'c').forEach((n) => { const b = BUSES.find((u) => u.z === n.z); const p = ctr(n); wires.push({ d: 'M' + p.x + ' ' + p.y + ' L ' + p.x + ' ' + b.y, c: 'var(--bus)', o: 1, dash: n.s === 'idle' ? '3 4' : '' }); });
+    BUSES.forEach((b) => { const e = ctr(byId.engine); wires.push({ d: 'M' + e.x + ' ' + e.y + ' C ' + e.x + ' ' + (b.y - 200) + ', ' + ((b.x1 + b.x2) / 2) + ' ' + (b.y - 120) + ', ' + ((b.x1 + b.x2) / 2) + ' ' + b.y, c: 'var(--bus)', o: 0.7, dash: '2 5' }); });
+    const nodes = NODES.map((n) => { const sel = s.card === n.id; const bad = n.s === 'bad';
+      return { ...n, dot: ST[n.s], dotR: n.k === 'p' ? '1px' : n.k === 'v' ? '2px' : '50%', hasMeta: !!n.meta && !(far && n.k === 'i'),
+        edge: sel ? 'var(--accent)' : bad ? 'var(--bad)' : 'var(--line2)', bg: n.k === 'p' ? 'var(--well)' : 'var(--surface)', ink: n.s === 'idle' ? 'var(--ink2)' : 'var(--ink)',
+        ring: sel ? '0 0 0 3px rgba(255,122,80,0.18)' : 'none', aria: n.name + ', ' + (n.state || n.meta), open: () => this.fly(n.z, n.id) }; });
+    const zones = ZONES.map((z) => { const mem = NODES.filter((n) => n.z === z.id); const bad = mem.some((n) => n.s === 'bad'); const on = s.focus === z.id && s.level !== 'overview';
+      return { ...z, lx: z.x + 10, ly: z.y + 8, meta: bad ? mem.filter((n) => n.s === 'bad').length + ' need attention' : mem.length + ' items',
+        labelColor: bad ? 'var(--bad)' : on ? 'var(--accent)' : 'var(--ink2)', edge: on ? 'var(--accent)' : 'var(--line2)', fill: 'var(--zone)',
+        mini: bad ? 'rgba(248,113,113,0.32)' : 'var(--line2)', mx: z.x * MS, my: z.y * MS, mw: z.w * MS, mh: z.h * MS,
+        members: mem.map((n) => ({ name: n.name, state: n.state || n.meta, dot: ST[n.s], open: () => this.fly(n.z, n.id) })), focus: () => this.fly(z.id) }; });
+    const q = s.query.trim().toLowerCase();
+    const results = q ? NODES.filter((n) => n.name.toLowerCase().includes(q)).slice(0, 6).map((n) => ({ name: n.name, where: ZONES.find((z) => z.id === n.z).title, dot: ST[n.s], go: () => this.fly(n.z, n.id) })) : [];
+    const hit = s.card ? byId[s.card] : null;
+    const rows = !hit ? [] : s.tab === 'Logs' ? [{ k: '13:45:02', v: 'listening on :80' }, { k: '13:45:09', v: 'GET /health 200 2ms' }, { k: '13:45:11', v: 'GET /api/orders 200 41ms' }, { k: '13:45:14', v: 'POST /api/orders 201 63ms' }]
+      : s.tab === 'Stats' ? [{ k: 'cpu', v: '0.12 cores' }, { k: 'memory', v: '182 MiB / 1 GiB' }, { k: 'net in', v: '1.4 MB' }, { k: 'pids', v: '7' }]
+      : s.tab === 'Files' ? [{ k: '/app', v: 'server.js package.json node_modules/' }, { k: '/etc', v: 'hosts resolv.conf' }]
+      : s.tab === 'Inspect' ? [{ k: 'platform', v: 'linux/arm64' }, { k: 'zone', v: hit.z }, { k: 'command', v: 'container inspect ' + hit.name }]
+      : [{ k: 'state', v: hit.state || hit.meta }, { k: 'zone', v: ZONES.find((z) => z.id === hit.z).title }, { k: 'links', v: EDGES.filter((e) => e[0] === hit.id || e[1] === hit.id).map((e) => byId[e[0] === hit.id ? e[1] : e[0]].name).join(', ') || 'none' }, { k: 'command', v: 'container ' + (hit.s === 'idle' ? 'start ' : 'stop ') + hit.name }];
+    const seg = (on) => on ? 's on' : 's';
+    return {
+      vars: PAL[this.props.appearance] || PAL['dark'],
+      transform: 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + k.toFixed(3) + ')',
+      zones, nodes, wires, buses: BUSES.map((b) => ({ ...b, lx: b.x2 - 190, ly: b.y - 8 })),
+      results, hasResults: results.length > 0, query: s.query, showMap: !s.list, listOn: s.list,
+      view: { x: Math.max(0, (-tx / k) * MS), y: Math.max(0, (-ty / k) * MS), w: Math.min(170, (VW / k) * MS), h: Math.min(104, (VH / k) * MS) },
+      segO: seg(s.level === 'overview'), segR: seg(s.level === 'region'), segD: seg(s.level === 'detail'), noCard: !s.card,
+      hasCard: !!hit, card: hit ? { name: hit.name, dot: ST[hit.s], state: hit.state || hit.meta, where: ZONES.find((z) => z.id === hit.z).title, meta: hit.meta || '', action: hit.s === 'idle' ? 'Start' : 'Stop' } : { name: '', dot: '', state: '', where: '', meta: '', action: '' },
+      tabs: TABS.map((t) => ({ label: t, on: t === s.tab ? 'true' : 'false', color: t === s.tab ? 'var(--ink)' : 'var(--ink2)', edge: t === s.tab ? 'var(--accent)' : 'transparent', pick: () => this.setState({ tab: t }) })),
+      rows,
+      hint: s.level === 'overview' ? 'Click a zone or chip · ⌘K to fly' : s.level === 'region' ? 'Click a chip to inspect' : 'Esc closes the inspector',
+      goOverview: () => this.setState({ level: 'overview', card: null, list: false }),
+      goRegion: () => this.setState({ level: 'region', focus: s.focus || 'default', card: null, list: false }),
+      closeCard: () => this.setState({ level: 'region', card: null }),
+      toggleList: () => this.setState({ list: !s.list }),
+      onQuery: (e) => this.setState({ query: e.target.value }),
+      onQueryKey: (e) => { if (e.key === 'Enter' && results[0]) results[0].go(); if (e.key === 'Escape') this.setState({ query: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
