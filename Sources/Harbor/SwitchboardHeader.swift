@@ -95,18 +95,21 @@ struct SwitchboardHeader: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.sbInk2)
+                .accessibilityHidden(true)
             TextField("Find or run: nginx on 8080:80, logs …, pull alpine…", text: query)
                 .textFieldStyle(.plain)
                 .font(SBFont.button)
                 .foregroundStyle(Color.sbInk)
                 .focused($commandFocused)
                 .onChange(of: store.commandQuery) { _, newVal in
+                    store.commandDropdownDismissed = false
                     if !newVal.isEmpty { store.hostPopoverOpen = false }
                 }
                 .onSubmit { submitCommandBar() }
                 .onExitCommand {
                     store.commandQuery = ""
                     store.commandStartersOpen = false
+                    store.commandDropdownDismissed = false
                     commandFocused = false
                 }
                 .accessibilityIdentifier("header.commandInput")
@@ -114,6 +117,7 @@ struct SwitchboardHeader: View {
                 Button {
                     store.commandQuery = ""
                     store.commandStartersOpen = false
+                    store.commandDropdownDismissed = false
                 } label: {
                     Text("×")
                         .font(SBFont.bodyMedium)
@@ -126,6 +130,7 @@ struct SwitchboardHeader: View {
             }
             Button {
                 store.hostPopoverOpen = false
+                store.commandDropdownDismissed = false
                 store.commandStartersOpen.toggle()
                 if store.commandStartersOpen { commandFocused = true }
             } label: {
@@ -179,6 +184,7 @@ struct SwitchboardHeader: View {
                     ProgressView().controlSize(.mini)
                 } else if unseen > 0 {
                     Circle().fill(Color.sbAccent).frame(width: 6.5, height: 6.5)
+                        .accessibilityHidden(true)
                 }
                 Text(running > 0 ? "Running \(running)" : (unseen > 0 ? "Since \(store.lastVisitTimeLabel) · \(unseen)" : "Changes"))
                     .font(SBFont.monoSmallMedium)
@@ -199,6 +205,7 @@ struct SwitchboardHeader: View {
         } label: {
             HStack(spacing: 5) {
                 DiskMiniBar(activeFraction: activeFrac, reclaimFraction: reclaimFrac)
+                    .accessibilityHidden(true)
                 Text(reclaimable > 0 ? "\(SystemDiskUsage.formatCompact(reclaimable)) reclaimable" : "Disk clean")
                     .font(SBFont.monoSmallMedium)
             }
@@ -241,6 +248,7 @@ private struct HostSegmentedBar: View {
                     .font(SBFont.monoSmallMedium)
                 if store.availableUpdate != nil {
                     Circle().fill(Color.sbAccent).frame(width: 5.5, height: 5.5)
+                        .accessibilityLabel("Update available")
                 }
             }
             divider
@@ -677,7 +685,7 @@ struct CommandDropdownOverlay: View {
                     .font(SBFont.sectionTitle)
                     .foregroundStyle(Color.sbInk2)
                 Spacer()
-                Button("All \(NativeOperation.all.count) CLI…") {
+                Button("All \(NativeOperation.all.count) CLI") {
                     store.commandStartersOpen = false
                     store.present(.catalog)
                 }

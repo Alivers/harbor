@@ -208,7 +208,6 @@ struct SlowRefreshScope: OptionSet {
     private(set) var imageError: String?
     private(set) var imageWarning: String?
     private(set) var containerError: String?
-    private(set) var listings: [String: String] = [:]
 
     private(set) var installedVersion: String?
     var unsupportedVersion: String? { installedVersion.flatMap { ReleaseVersion.isSupported($0) ? nil : $0 } }
@@ -220,7 +219,6 @@ struct SlowRefreshScope: OptionSet {
     private(set) var changeCount = 0
     private(set) var changes: [ChangeEvent] = []
     private(set) var lastVisitDate: Date = UserDefaults.standard.object(forKey: Preference.lastVisit) as? Date ?? Date()
-    var banner: Job?
     var toastMessage: String?
 
     // MARK: Switchboard Layout & Navigation State
@@ -265,6 +263,7 @@ struct SlowRefreshScope: OptionSet {
     // Header command bar & Host Fabric popover
     var commandQuery = ""
     var commandStartersOpen = false
+    var commandDropdownDismissed = false
     var commandFocusRequest = 0
     var hostPopoverOpen = false {
         didSet {
@@ -289,6 +288,7 @@ struct SlowRefreshScope: OptionSet {
     @ObservationIgnored private var lastBackgroundRead = Date.distantPast
     @ObservationIgnored private var lastSlowRefresh = Date.distantPast
     @ObservationIgnored private var pendingSlowScope: SlowRefreshScope = []
+    @ObservationIgnored private var pendingIncludeSlowDue = false
     @ObservationIgnored private var refreshQueued = false
     @ObservationIgnored private var seededInitialSelection = false
     @ObservationIgnored var versionPath = ""
@@ -358,7 +358,7 @@ struct SlowRefreshScope: OptionSet {
 
     func applySettings(_ edited: RuntimeConfig) {
         guard edited != config else { return }
-        config = edited; save(); listings = [:]
+        config = edited; save()
         Task { await refresh() }
     }
 
@@ -560,6 +560,7 @@ struct SlowRefreshScope: OptionSet {
         }
         commandQuery = ""
         commandStartersOpen = false
+        commandDropdownDismissed = false
         hostPopoverOpen = false
         let onDemand = slowScope(for: target)
         if !onDemand.isEmpty {
@@ -675,6 +676,7 @@ struct SlowRefreshScope: OptionSet {
 
     func focusCommandBar() {
         hostPopoverOpen = false
+        commandDropdownDismissed = false
         commandStartersOpen = true
         commandFocusRequest += 1
     }
@@ -714,11 +716,14 @@ struct SlowRefreshScope: OptionSet {
     func refresh(slowScope: SlowRefreshScope = [], includeSlowDue: Bool = false) async {
         guard !SnapshotMode.isSampleMode else { return }
         pendingSlowScope.formUnion(slowScope)
+        if includeSlowDue { pendingIncludeSlowDue = true }
         guard !refreshing else { refreshQueued = true; return }
         refreshing = true; defer { refreshing = false }
         repeat {
             refreshQueued = false
-            await readNativeState(includeSlowDue: includeSlowDue)
+            let runSlowDue = pendingIncludeSlowDue
+            pendingIncludeSlowDue = false
+            await readNativeState(includeSlowDue: runSlowDue)
         } while refreshQueued
         if !initialRefreshCompleted {
             initialRefreshCompleted = true
@@ -763,6 +768,11 @@ struct SlowRefreshScope: OptionSet {
         apply(.running, snapshot, containers: rows, containerError: listFailure, images: imageRows, imageError: imageFailure, imageWarning: skipped)
         await refreshFastAuxiliaryState(snapshot: snapshot)
 
+        if !seededInitialSelection && engine == .running {
+            seededInitialSelection = true
+            seedInitialTabs()
+        }
+
         var dueScope = pendingSlowScope
         pendingSlowScope = []
         let now = Date()
@@ -803,11 +813,6 @@ struct SlowRefreshScope: OptionSet {
         if images != imageRows { images = imageRows }
         if imageError != failure { imageError = failure }
         if failure == nil, imageWarning != warning { imageWarning = warning }
-
-        if !seededInitialSelection && state == .running {
-            seededInitialSelection = true
-            seedInitialTabs()
-        }
     }
 
     private func seedInitialTabs() {
@@ -885,7 +890,6 @@ struct SlowRefreshScope: OptionSet {
             }
             if liveMetrics != nextMetrics { liveMetrics = nextMetrics }
         }
-        await refreshVersion()
     }
 
     /// Slow 45 s / on-demand reads: `system df`, `system status`, registries, DNS, properties, builder, Linux machines,
@@ -940,6 +944,9 @@ struct SlowRefreshScope: OptionSet {
         if let nodesTable, TextTable.parse(nodesTable) != nil {
             let parsed = ClusterNodeSpecs.parse(nodesTable)
             if clusterNodeSpecs != parsed { clusterNodeSpecs = parsed }
+        }
+        if readHost {
+            await refreshVersion()
         }
         if scope.contains(.all) {
             lastSlowRefresh = Date()
@@ -1000,16 +1007,6 @@ struct SlowRefreshScope: OptionSet {
         return try await Runner.checked(config.nativeCommand(arguments), timeout: timeout)
     }
 
-    func listing(_ arguments: [String]) -> String? { listings[arguments.joined(separator: " ")] }
-
-    func readListing(_ arguments: [String]) async throws {
-        let snapshot = config
-        let text = try await read(arguments, timeout: 15)
-        let key = arguments.joined(separator: " ")
-        guard config == snapshot, listings[key] != text else { return }
-        listings[key] = text
-    }
-
     // MARK: Jobs & Changes Ledger
 
     var runningJobs: [Job] { jobs.filter { $0.isRunning } }
@@ -1040,9 +1037,11 @@ struct SlowRefreshScope: OptionSet {
     }
 
     @discardableResult
-    func perform(_ title: String, command: Command, subject: String? = nil, showOutput: Bool = false,
+    func perform(_ title: String, command: Command, subject: String? = nil, cliPreview: String? = nil, showOutput: Bool = false,
                  timeout: TimeInterval = 120, target: SwitchboardResourceID? = nil) -> Job? {
-        let preview = "container " + command.arguments.map(Command.quote).joined(separator: " ")
+        let preview = cliPreview ?? (command.executable == config.container
+            ? "container " + command.arguments.map(Command.quote).joined(separator: " ")
+            : command.display)
         return run(title, subject: subject, cliPreview: preview, showOutput: showOutput, target: target) { [self] job in
             try await stream(command, into: job, timeout: timeout)
         }
@@ -1072,16 +1071,13 @@ struct SlowRefreshScope: OptionSet {
             cli: job.cliPreview.isEmpty ? job.title : job.cliPreview,
             target: target,
             jobID: job.id,
-            canRerun: job.cliPreview.hasPrefix("container ")
+            canRerun: job.cliPreview.hasPrefix("container ") && !job.cliPreview.contains(" && ")
         )
         switch job.status {
         case .failed:
-            banner = job
             showToast("\(job.title) failed")
         case .succeeded where !(showOutput && isShowing(job)):
-            banner = job
             showToast(job.title)
-            Task { try? await Task.sleep(for: .seconds(4)); if banner === job { banner = nil } }
         default:
             break
         }
@@ -1105,7 +1101,6 @@ struct SlowRefreshScope: OptionSet {
 
     func clearFinishedJobs() {
         jobs.removeAll { !$0.isRunning }
-        banner = nil
     }
 
     private func notifyIfInactive(_ job: Job) {
@@ -1143,7 +1138,8 @@ struct SlowRefreshScope: OptionSet {
         case .clusterNode(_, let node):
             command = config.nativeCommand(["exec", node] + parts)
         case .machine(let name):
-            command = config.nativeCommand(["machine", "run", "--name", name] + parts)
+            let machineArgs = parts.first == "--" ? parts : ["--"] + parts
+            command = config.nativeCommand(["machine", "run", "--name", name] + machineArgs)
         default:
             appendExec(target: target, command: trimmed, output: "Exec is only available on running containers, cluster nodes, and Linux machines.", status: 1)
             return
@@ -1289,9 +1285,6 @@ struct SlowRefreshScope: OptionSet {
     func loadImages(from archive: URL) {
         perform("Load \(archive.lastPathComponent)", command: config.nativeCommand(["image", "load", "--input", archive.path]), timeout: 3600)
     }
-    func inspect(_ image: ImageRow) {
-        focus(.image(image.reference), subTab: .inspect, forceTrace: true)
-    }
     func pruneImages(all: Bool) {
         perform(all ? "Prune unused images" : "Prune dangling images", command: config.nativeCommand(["image", "prune"] + (all ? ["--all"] : [])), subject: "prune-images", timeout: 600)
     }
@@ -1339,17 +1332,22 @@ struct SlowRefreshScope: OptionSet {
 
     func pruneAllSafe() {
         let snapshot = config
-        let hasImgs = (diskUsage?.images.reclaimable ?? 0) > 0 || !imageCatalog.unused.isEmpty
+        let hasCtrs = (diskUsage?.containers.reclaimable ?? 0) > 0 || containers.contains(where: { !$0.running })
         let hasVols = (diskUsage?.volumes.reclaimable ?? 0) > 0 || volumeSummaries.contains(where: { !$0.isMounted })
-        let hasCtrs = (diskUsage?.containers.reclaimable ?? 0) > 0
-        guard hasImgs || hasVols || hasCtrs else {
+        let hasImgs = (diskUsage?.images.reclaimable ?? 0) > 0 || !imageCatalog.unused.isEmpty
+        guard hasCtrs || hasVols || hasImgs else {
             showToast("Disk is already clean")
             return
         }
-        run("Prune all unused artifacts", subject: "prune-all", cliPreview: "container image prune --all && container volume prune && container prune") { [self] job in
-            if hasImgs { try await stream(snapshot.nativeCommand(["image", "prune", "--all"]), into: job, timeout: 600) }
-            if hasVols { try await stream(snapshot.nativeCommand(["volume", "prune"]), into: job, timeout: 300) }
+        var steps: [String] = []
+        if hasCtrs { steps.append("container prune") }
+        if hasVols { steps.append("container volume prune") }
+        if hasImgs { steps.append("container image prune --all") }
+        // Remove stopped containers first so volumes and images they held become reclaimable in the same pass.
+        run("Prune all unused artifacts", subject: "prune-all", cliPreview: steps.joined(separator: " && ")) { [self] job in
             if hasCtrs { try await stream(snapshot.nativeCommand(["prune"]), into: job, timeout: 300) }
+            if hasVols { try await stream(snapshot.nativeCommand(["volume", "prune"]), into: job, timeout: 300) }
+            if hasImgs { try await stream(snapshot.nativeCommand(["image", "prune", "--all"]), into: job, timeout: 600) }
         }
     }
 
@@ -1382,6 +1380,7 @@ struct SlowRefreshScope: OptionSet {
     func executeCommand(_ parsed: SwitchboardCommandParser.Parsed) {
         commandQuery = ""
         commandStartersOpen = false
+        commandDropdownDismissed = false
         switch parsed.action {
         case .runContainer(let args, let image, _):
             perform("Run \(image)", command: config.nativeCommand(args), timeout: 1800)
@@ -1393,7 +1392,10 @@ struct SlowRefreshScope: OptionSet {
             focus(target, subTab: .logsExec, forceTrace: true)
             switch target {
             case .container(let id):
-                if let c = containers.first(where: { $0.id == id }), c.running { openShell(c) }
+                if let c = containers.first(where: { $0.id == id }) {
+                    if c.running { openShell(c) }
+                    else { showToast("\(c.name) is stopped — start it before opening a shell") }
+                }
             case .clusterNode(_, let node):
                 openInTerminal(config.nativeCommand(["exec", "--interactive", "--tty", node, "/bin/bash"]), title: "Open shell in \(node)")
             case .machine(let name):
@@ -1455,7 +1457,7 @@ struct SlowRefreshScope: OptionSet {
                         && args[1].lowercased() == "dns"
                         && ["create", "delete", "rm"].contains(args[2].lowercased())
                     if isAdminDNS {
-                        self.openInTerminal(Command("/usr/bin/sudo", [self.config.container] + args), title: preview)
+                        self.openInTerminal(self.config.nativeCommand(args), admin: true, title: preview)
                     } else {
                         self.openInTerminal(self.config.nativeCommand(args), title: preview)
                     }
@@ -1548,36 +1550,15 @@ struct SlowRefreshScope: OptionSet {
 
     /// The only shell path; `TerminalScript` quotes every argument and the working directory.
     func openInTerminal(_ command: Command, admin: Bool = false, title: String = "Open in Terminal") {
-        perform(title, command: Command("/usr/bin/osascript", ["-e", TerminalScript.appleScript(command, admin: admin)]))
-    }
-
-    // MARK: Agent Sandbox Helpers & Context Export
-
-    private func persistSandboxState() {
-        UserDefaults.standard.set(Array(markedAgentIDs), forKey: "markedAgentIDs")
-        UserDefaults.standard.set(Array(takenOverIDs), forKey: "takenOverIDs")
-        UserDefaults.standard.set(takeoverSnapshots, forKey: "takeoverSnapshots")
-        rebuildTopology()
-    }
-
-    func toggleAgentMark(_ container: ContainerRow) {
-        if markedAgentIDs.contains(container.id) {
-            markedAgentIDs.remove(container.id)
-            takenOverIDs.remove(container.id)
+        let preview: String = if command.executable == config.container {
+            (admin ? "sudo " : "") + "container " + command.arguments.map(Command.quote).joined(separator: " ")
         } else {
-            markedAgentIDs.insert(container.id)
+            TerminalScript.shellLine(command, admin: admin)
         }
-        persistSandboxState()
+        perform(title, command: Command("/usr/bin/osascript", ["-e", TerminalScript.appleScript(command, admin: admin)]), cliPreview: preview)
     }
 
-    func snapshotSandbox(_ container: ContainerRow) {
-        let stamp = Int(Date().timeIntervalSince1970)
-        let safeName = container.name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        let reference = "local/\(safeName.isEmpty ? "sandbox" : safeName):snap-\(stamp)"
-        takeoverSnapshots[container.id] = reference
-        persistSandboxState()
-        do { try commit(container, as: reference) } catch { report("Snapshot \(container.name)", error) }
-    }
+    // MARK: Context Export
 
     func copyAgentContext(for containerID: String?, recentLogs: String? = nil) {
         let json = topology.agentContextJSON(for: containerID, recentLogs: recentLogs)

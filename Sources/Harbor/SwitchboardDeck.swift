@@ -307,11 +307,15 @@ private struct ResourceDeckContent: View {
                 }
             case .clusterNode(let cluName, _):
                 // Strictly Apple Container 1.7.1: NO node start/stop/restart/delete.
+                let busy = store.isBusy("cluster " + cluName)
                 Button("Write kubeconfig") { store.writeKubeconfig(cluster: cluName) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(busy)
             case .cluster(let name):
+                let busy = store.isBusy("cluster " + name)
                 Button("Write kubeconfig") { store.writeKubeconfig(cluster: name) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(busy)
                 if confirmRemove {
                     inlineConfirm(label: "Delete \(name)?") {
                         confirmRemove = false
@@ -320,6 +324,7 @@ private struct ResourceDeckContent: View {
                 } else {
                     Button("Delete") { confirmRemove = true }
                         .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                        .disabled(busy)
                 }
             case .machine(let name):
                 if let vm = store.machines.first(where: { $0.name == name }) {
@@ -332,6 +337,7 @@ private struct ResourceDeckContent: View {
                 }
             case .image(let ref):
                 if let img = store.images.first(where: { ImageReference.sameImage($0.reference, ref) }) {
+                    let busy = store.isBusy("image " + img.reference)
                     Button("Run container") { store.openCreate(mode: .run, image: img.reference) }
                         .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
                     Button("Tag") { store.present(.tag(img)) }
@@ -344,17 +350,20 @@ private struct ResourceDeckContent: View {
                     } else {
                         Button("Delete") { confirmRemove = true }
                             .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                            .disabled(busy)
                     }
                 }
             case .unusedImages:
+                let pruneBusy = store.isBusy("prune-images") || store.isBusy("prune-all")
                 Button("Prune all unused") {
                     store.confirm(title: "Prune all unused images?", message: "Runs container image prune --all. Active images stay protected.", confirmTitle: "Prune images", destructive: true) {
                         store.pruneImages(all: true)
                     }
                 }
                 .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
-                .disabled(store.imageCatalog.unused.isEmpty)
+                .disabled(store.imageCatalog.unused.isEmpty || pruneBusy || !store.engine.isRunning)
             case .volume(let name):
+                let busy = store.isBusy("volume " + name)
                 if confirmRemove {
                     inlineConfirm(label: "Delete \(name)?") {
                         confirmRemove = false
@@ -363,6 +372,7 @@ private struct ResourceDeckContent: View {
                 } else {
                     Button("Delete volume") { confirmRemove = true }
                         .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                        .disabled(busy)
                 }
             case .engine:
                 Button("Engine & DNS") { store.present(.engine) }
@@ -523,12 +533,12 @@ private struct DeckLogsAndExecSplit: View {
             let bid = store.builderStatus?.id ?? "buildkit"
             return ["logs", "-n", "300"] + (followLogs ? ["--follow"] : []) + [bid]
         case .machine(let name):
-            return ["machine", "logs", "-n", "300", name]
+            return ["machine", "logs", "-n", "300"] + (followLogs ? ["--follow"] : []) + [name]
         case .engine:
-            return ["system", "logs", "--last", "5m"]
+            return ["system", "logs", "--last", "5m"] + (followLogs ? ["--follow"] : [])
         case .cluster(let name):
             if let cp = store.clusters.first(where: { $0.name == name })?.controlPlane {
-                return ["logs", "-n", "200", cp.name]
+                return ["logs", "-n", "200"] + (followLogs ? ["--follow"] : []) + [cp.name]
             }
             return nil
         default:
@@ -669,9 +679,19 @@ private struct DeckLogsAndExecSplit: View {
                             } else {
                                 ForEach(entries) { entry in
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text("$ \(entry.command)")
-                                            .font(SBFont.monoMedium)
-                                            .foregroundStyle(Color.sbAccent)
+                                        HStack(spacing: 6) {
+                                            Text("$ \(entry.command)")
+                                                .font(SBFont.monoMedium)
+                                                .foregroundStyle(Color.sbAccent)
+                                            if entry.exitCode != 0 {
+                                                Text("exit \(entry.exitCode)")
+                                                    .font(SBFont.monoSmallMedium)
+                                                    .foregroundStyle(Color.sbBad)
+                                                    .padding(.horizontal, 5).frame(height: 17)
+                                                    .background(Color.sbBadSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                                    .overlay { RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.sbBadLine, lineWidth: 1) }
+                                            }
+                                        }
                                         Text(entry.output)
                                             .font(SBFont.mono)
                                             .foregroundStyle(entry.exitCode == 0 ? Color.sbInk : Color.sbBad)
@@ -1060,6 +1080,11 @@ private struct DeckStatsPane: View {
         if case .container(let id) = target, let c = store.containers.first(where: { $0.id == id }), c.running {
             ContainerStatsView(container: c)
                 .padding(.horizontal, 12).padding(.vertical, 8)
+        } else if case .clusterNode(let cluName, let nodeName) = target,
+                  let node = store.clusters.first(where: { $0.name == cluName })?.nodes.first(where: { $0.name == nodeName }),
+                  node.running {
+            ContainerStatsView(id: node.name, name: node.name, running: node.running)
+                .padding(.horizontal, 12).padding(.vertical, 8)
         } else {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -1080,6 +1105,7 @@ private struct DeckStatsPane: View {
                                 }
                             }
                             .frame(height: 5)
+                            .accessibilityHidden(true)
                         }
                         .padding(10)
                         .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -1282,8 +1308,8 @@ private struct DeckInspectPane: View {
             }
         }
         .background(Color.sbWell)
+        .onChange(of: target) { _, _ in agentBundle = false }
         .task(id: "\(target.id):\(store.changeCount)") {
-            agentBundle = false
             rawJSON = ""
             if SnapshotMode.isSampleMode {
                 rawJSON = SnapshotSampleData.inspectJSON(for: target)
@@ -1469,6 +1495,7 @@ private struct DiskDeckContent: View {
                     }
                 }
                 .frame(width: 140, height: 7)
+                .accessibilityHidden(true)
 
                 Text("In-use data stays protected")
                     .font(SBFont.secondary)
@@ -1477,16 +1504,22 @@ private struct DiskDeckContent: View {
 
                 Spacer(minLength: 4)
 
+                let canPruneAny = df.reclaimableBytes > 0
+                    || !store.imageCatalog.unused.isEmpty
+                    || store.volumeSummaries.contains(where: { !$0.isMounted })
+                    || store.containers.contains(where: { !$0.running })
+                let pruneAllBusy = store.isBusy("prune-all")
+
                 Button("Prune all safe (\(reclaimStr))") {
                     store.confirm(
                         title: "Prune unused images, volumes, and stopped containers?",
-                        message: "Runs image prune --all, volume prune, and prune. Active containers, mounted volumes, and in-use images stay protected.",
+                        message: "Runs prune, volume prune, and image prune --all. Active containers, mounted volumes, and in-use images stay protected.",
                         confirmTitle: "Prune all",
                         destructive: true
                     ) { store.pruneAllSafe() }
                 }
                 .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
-                .disabled(df.reclaimableBytes == 0 && store.imageCatalog.unused.isEmpty)
+                .disabled(!canPruneAny || pruneAllBusy || !store.engine.isRunning)
             }
             .padding(.horizontal, 14)
             .frame(height: 36)
@@ -1499,6 +1532,7 @@ private struct DiskDeckContent: View {
                         title: "Unused images",
                         size: SystemDiskUsage.formatCompact(df.images.reclaimable),
                         hasReclaimable: df.images.reclaimable > 0 || !store.imageCatalog.unused.isEmpty,
+                        busy: store.isBusy("prune-images") || store.isBusy("prune-all"),
                         detail: df.images.reclaimable > 0
                             ? "\(max(store.imageCatalog.unused.count, df.images.total - df.images.active)) unreferenced images. Active images stay protected."
                             : "No unused images on disk.",
@@ -1514,6 +1548,7 @@ private struct DiskDeckContent: View {
                         title: "Unattached volumes",
                         size: SystemDiskUsage.formatCompact(df.volumes.reclaimable),
                         hasReclaimable: df.volumes.reclaimable > 0 || store.volumeSummaries.contains(where: { !$0.isMounted }),
+                        busy: store.isBusy("prune-volumes") || store.isBusy("prune-all"),
                         detail: store.volumeSummaries.contains(where: { !$0.isMounted })
                             ? "Unattached virtiofs volumes. Mounted volumes stay protected."
                             : "All volumes are mounted.",
@@ -1529,6 +1564,7 @@ private struct DiskDeckContent: View {
                         title: "BuildKit builder",
                         size: bldExists ? bldMemStr : "0 B",
                         hasReclaimable: bldExists,
+                        busy: store.isBusy("builder"),
                         detail: bldExists
                             ? "Deletes the BuildKit builder container and its layer cache; recreated on next build."
                             : "No builder instance configured.",
@@ -1544,6 +1580,7 @@ private struct DiskDeckContent: View {
                         title: "Stopped containers",
                         size: SystemDiskUsage.formatCompact(df.containers.reclaimable),
                         hasReclaimable: df.containers.reclaimable > 0 || store.containers.contains(where: { !$0.running }),
+                        busy: store.isBusy("prune-containers") || store.isBusy("prune-all"),
                         detail: df.containers.reclaimable > 0
                             ? "Writable filesystems left by stopped containers. Running containers stay untouched."
                             : "No stopped container layers.",
@@ -1560,7 +1597,7 @@ private struct DiskDeckContent: View {
         }
     }
 
-    private func diskCard(title: String, size: String, hasReclaimable: Bool, detail: String, cmd: String, buttonLabel: String, action: @escaping () -> Void) -> some View {
+    private func diskCard(title: String, size: String, hasReclaimable: Bool, busy: Bool, detail: String, cmd: String, buttonLabel: String, action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
@@ -1586,7 +1623,7 @@ private struct DiskDeckContent: View {
                 Spacer()
                 Button(buttonLabel, action: action)
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                    .disabled(!hasReclaimable || !store.engine.isRunning)
+                    .disabled(!hasReclaimable || busy || !store.engine.isRunning)
             }
         }
         .padding(10)
@@ -1656,6 +1693,10 @@ private struct CreateDeckContent: View {
             if hostPort.isEmpty && !containerPort.isEmpty {
                 return "Enter the host port for container :\(containerPort)."
             }
+            let cpusRaw = store.runDraftCPUs.trimmingCharacters(in: .whitespaces)
+            if !cpusRaw.isEmpty, (Int(cpusRaw) ?? 0) <= 0 {
+                return "CPUs must be a positive whole number."
+            }
             return runOptions.problem
         case .pull:
             let ref = store.pullDraftRef.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1718,7 +1759,7 @@ private struct CreateDeckContent: View {
 
                 Spacer(minLength: 4)
 
-                Button("Advanced form…") {
+                Button("Advanced form") {
                     switch store.createSubMode {
                     case .run: store.present(.run(runOptions))
                     case .pull: store.present(.pull)
@@ -1820,6 +1861,7 @@ private struct CreateDeckContent: View {
                             .buttonStyle(.plain)
                             .menuIndicator(.hidden)
                             .fixedSize()
+                            .accessibilityLabel("Choose local image")
                         }
                     }
                 }
@@ -1866,6 +1908,7 @@ private struct CreateDeckContent: View {
                                 Text("▾").font(SBFont.monoSmall).foregroundStyle(Color.sbInk2)
                             }
                             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                            .accessibilityLabel("Choose named volume")
                         }
                     }
                 }

@@ -305,6 +305,7 @@ struct CreateClusterSheet: View {
                                 Button("×") { options.workerGroups.removeAll { $0.id == group.id } }
                                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                                     .help("Remove this worker group")
+                                    .accessibilityLabel("Remove worker group")
                             }
                         }
                         Button(options.workerGroups.isEmpty ? "+ Add Workers" : "+ Add Worker Group") {

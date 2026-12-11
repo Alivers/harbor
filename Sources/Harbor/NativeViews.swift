@@ -37,6 +37,7 @@ struct OperationTile: View {
                     .font(.system(size: 12))
                     .foregroundStyle(operation.destructive ? Color.sbBad : Color.sbAccent)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(operation.title)
                         .font(SBFont.bodySemibold)
@@ -51,9 +52,11 @@ struct OperationTile: View {
                 if operation.admin {
                     Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
                         .help("Asks for an administrator password in Terminal")
+                        .accessibilityLabel("Runs with administrator privileges in Terminal")
                 } else if operation.terminal {
                     Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
                         .help("Opens in Terminal")
+                        .accessibilityLabel("Opens in Terminal")
                 }
             }
             .padding(10)
@@ -80,6 +83,7 @@ struct CatalogModalView: View {
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
+                        .accessibilityHidden(true)
                     TextField("Search \(NativeOperation.all.count) commands…", text: $search)
                         .textFieldStyle(.plain)
                         .font(SBFont.body)
@@ -88,6 +92,7 @@ struct CatalogModalView: View {
                         Button("×") { search = "" }
                             .buttonStyle(.plain)
                             .foregroundStyle(Color.sbInk2)
+                            .accessibilityLabel("Clear search")
                     }
                 }
                 .padding(.horizontal, 9).frame(height: 28)
@@ -159,6 +164,7 @@ private struct CatalogRow: View {
                     .font(.system(size: 12))
                     .foregroundStyle(operation.destructive ? Color.sbBad : Color.sbAccent)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 Text(operation.title)
                     .font(SBFont.bodyMedium)
                     .foregroundStyle(Color.sbInk)
@@ -166,8 +172,13 @@ private struct CatalogRow: View {
                 Text("container " + operation.id)
                     .font(SBFont.monoSmall)
                     .foregroundStyle(Color.sbInk2)
-                if operation.admin { Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Color.sbInk2) }
-                else if operation.terminal { Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Color.sbInk2) }
+                if operation.admin {
+                    Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
+                        .accessibilityLabel("Runs with administrator privileges in Terminal")
+                } else if operation.terminal {
+                    Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
+                        .accessibilityLabel("Opens in Terminal")
+                }
             }
             .padding(.horizontal, 8).frame(height: 29)
             .background(hovering ? Color.sbHover : Color.clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))

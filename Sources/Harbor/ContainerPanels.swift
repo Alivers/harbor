@@ -3,10 +3,24 @@ import AppKit
 import Charts
 import HarborCore
 
-/// Live CPU and memory for one running container, using `cpuUtilization` from `container stats --format json`.
+/// Live CPU and memory for one running container or cluster node, using `cpuUtilization` from `container stats --format json`.
 struct ContainerStatsView: View {
     @Environment(Store.self) private var store
-    let container: ContainerRow
+    let targetID: String
+    let targetName: String
+    let running: Bool
+
+    init(container: ContainerRow) {
+        self.targetID = container.id
+        self.targetName = container.name
+        self.running = container.running
+    }
+
+    init(id: String, name: String, running: Bool) {
+        self.targetID = id
+        self.targetName = name
+        self.running = running
+    }
 
     struct Sample: Identifiable {
         let time: Date
@@ -22,8 +36,8 @@ struct ContainerStatsView: View {
 
     var body: some View {
         Group {
-            if !container.running {
-                Text("Start \(container.name) to see live CPU, memory, and network metrics.")
+            if !running {
+                Text("Start \(targetName) to see live CPU, memory, and network metrics.")
                     .font(SBFont.body)
                     .foregroundStyle(Color.sbInk2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -41,7 +55,7 @@ struct ContainerStatsView: View {
                 ScrollView { content }
             }
         }
-        .task(id: container.id + (container.running ? " running" : "")) { await sample() }
+        .task(id: targetID + (running ? " running" : "")) { await sample() }
     }
 
     @ViewBuilder private var content: some View {
@@ -107,12 +121,12 @@ struct ContainerStatsView: View {
 
     private func sample() async {
         samples = []; latest = nil; failure = nil; network = (nil, nil)
-        guard !SnapshotMode.isSampleMode, container.running else { return }
+        guard !SnapshotMode.isSampleMode, running else { return }
         var previous: (ContainerStats, Date)?
         while !Task.isCancelled {
             do {
-                let text = try await store.read(["stats", "--format", "json", "--no-stream", container.id], timeout: 20)
-                guard let current = try NativeParser.stats(text).first(where: { $0.id == container.id }) else {
+                let text = try await store.read(["stats", "--format", "json", "--no-stream", targetID], timeout: 20)
+                guard let current = try NativeParser.stats(text).first(where: { $0.id == targetID }) else {
                     throw HarborError.message("The CLI returned no statistics for this container.")
                 }
                 let now = Date()

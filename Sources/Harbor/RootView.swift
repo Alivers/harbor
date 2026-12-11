@@ -8,8 +8,12 @@ struct RootView: View {
     @Environment(Store.self) private var store
 
     private var commandDropdownVisible: Bool {
+        guard !store.commandDropdownDismissed else { return false }
         let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !q.isEmpty || store.commandStartersOpen
+        if q.isEmpty { return store.commandStartersOpen }
+        return store.parsedCommand != nil
+            || !CommandDropdownSearch.matchingResources(query: q, store: store).isEmpty
+            || !CommandDropdownSearch.matchingOperations(query: q).isEmpty
     }
 
     var body: some View {
@@ -39,8 +43,9 @@ struct RootView: View {
                         .onTapGesture {
                             store.hostPopoverOpen = false
                             store.commandStartersOpen = false
-                            if !store.commandQuery.isEmpty && store.parsedCommand == nil {
-                                // Keep filter text if user clicked into the Switchboard, just close starter popover
+                            if !store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                // Dismiss the dropdown while keeping the live Switchboard filter active.
+                                store.commandDropdownDismissed = true
                             }
                         }
                         .zIndex(20)
@@ -129,6 +134,7 @@ private struct SwitchboardModalOverlay: View {
                         Spacer()
                         Button("ESC ×") { store.dismissSheet() }
                             .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .accessibilityLabel("Close")
                             .accessibilityIdentifier("modal.close")
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)

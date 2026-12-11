@@ -77,14 +77,6 @@ struct WindowDragArea: View {
     }
 }
 
-private struct RowSelectedKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var rowSelected: Bool {
-        get { self[RowSelectedKey.self] }
-        set { self[RowSelectedKey.self] = newValue }
-    }
-}
-
 /// Keyboard- and multi-select-capable vertical row list styled with Switchboard tokens.
 struct SelectableRows<Item: Identifiable, Row: View, MenuContent: View>: View where Item.ID == String {
     let items: [Item]
@@ -104,7 +96,6 @@ struct SelectableRows<Item: Identifiable, Row: View, MenuContent: View>: View wh
                     ForEach(items) { item in
                         let selected = selection.contains(item.id)
                         row(item)
-                            .environment(\.rowSelected, selected)
                             .padding(.horizontal, 8)
                             .frame(height: rowHeight)
                             .background(selected ? Color.sbSelected : Color.clear,

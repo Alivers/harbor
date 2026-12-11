@@ -66,6 +66,7 @@ struct SwitchboardColumnsView: View {
                 if let toast = store.toastMessage {
                     HStack(spacing: 8) {
                         Circle().fill(Color.sbAccent).frame(width: 7, height: 7)
+                            .accessibilityHidden(true)
                         Text(toast)
                             .font(SBFont.button)
                             .foregroundStyle(Color.sbInk)
@@ -145,7 +146,7 @@ private struct CollapsedColumnRail: View {
             Button(expandGlyph, action: onExpand)
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                 .help("Expand \(label)")
-                .accessibilityLabel("Expand \(label)")
+                .accessibilityLabel(hasFault ? "Expand \(label), has active fault" : "Expand \(label)")
 
             Text(label.uppercased())
                 .font(SBFont.sectionTitle)
@@ -414,11 +415,13 @@ private struct NetworkRailSection: View {
                 Divider()
                 Button("Create Network…") { store.present(.createNetwork) }
                 if !network.isBuiltin {
+                    let netBusy = store.isBusy("network " + network.name)
                     Button("Delete Network…", role: .destructive) {
                         store.confirm(title: "Delete network \(network.name)?", message: "Containers attached to this network must disconnect first.", confirmTitle: "Delete", destructive: true) {
                             store.deleteNetwork(network.name)
                         }
                     }
+                    .disabled(netBusy)
                 }
             }
 
@@ -537,6 +540,7 @@ private struct ContainerRowCard: View {
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                             Button(busy ? "…" : "Start") { store.start(container) }
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .accessibilityLabel(busy ? "Working" : "Start \(container.name)")
                                 .disabled(busy)
                         } else {
                             Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
@@ -645,10 +649,12 @@ private struct ContainerRowCard: View {
         } else if container.running {
             Button(busy ? "…" : "Stop") { store.stop(container) }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .accessibilityLabel(busy ? "Working" : "Stop \(container.name)")
                 .disabled(busy)
         } else {
             Button(busy ? "…" : "Start") { store.start(container) }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .accessibilityLabel(busy ? "Working" : "Start \(container.name)")
                 .disabled(busy)
         }
     }
@@ -773,10 +779,12 @@ private struct ClusterCardView: View {
     @Environment(Store.self) private var store
     let cluster: ClusterRecord
     @ViewState<Bool> private var hovering = false
+    @FocusState private var rowFocused: Bool
 
     var body: some View {
         let id = SwitchboardResourceID.cluster(cluster.name)
         let degraded = cluster.state == .degraded
+        let busy = store.isBusy("cluster " + cluster.name)
         let vis = store.visualState(for: id, faulted: degraded, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
         let stateColor: Color = cluster.state == .running ? .sbOk : (degraded ? .sbWarn : .sbInk2)
 
@@ -798,18 +806,21 @@ private struct ClusterCardView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .focused($rowFocused)
 
-                if hovering || vis.isSelected {
+                if hovering || rowFocused || vis.isSelected {
                     Button("Delete") {
                         store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
                             store.deleteCluster(cluster.name)
                         }
                     }
                     .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                    .disabled(busy)
                 }
 
                 Button("Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(busy)
             }
 
             HStack(spacing: 6) {
@@ -832,11 +843,13 @@ private struct ClusterCardView: View {
             }
 
             if degraded, let firstDown = cluster.nodes.first(where: { !$0.running }) {
+                let downShort = ClusterRecord.shortNodeName(firstDown.name, in: cluster.name)
                 HStack(spacing: 6) {
-                    Text("\(firstDown.name): \(firstDown.state)")
+                    Text("\(downShort): \(firstDown.state)")
                         .font(SBFont.monoSmall)
                         .foregroundStyle(Color.sbBad)
                         .lineLimit(1)
+                        .help(firstDown.name)
                     Spacer(minLength: 4)
                     Button("Logs") {
                         store.focus(.clusterNode(cluster: cluster.name, node: firstDown.name), subTab: .logsExec, forceTrace: true)
@@ -871,14 +884,14 @@ private struct ClusterCardView: View {
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
+            Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }.disabled(busy)
             Button("Inspect Cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
             Divider()
             Button("Delete Cluster…", role: .destructive) {
                 store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
                     store.deleteCluster(cluster.name)
                 }
-            }
+            }.disabled(busy)
         }
     }
 }
@@ -899,8 +912,7 @@ private struct ClusterNodeRow: View {
         let meta = [spec ?? "", node.addresses.first ?? "", node.state].filter { !$0.isEmpty }.joined(separator: " · ")
         // Nodes sit inside their cluster's card, so workers drop the repeated `<cluster>-` prefix (`worker-1`) instead
         // of being cut mid-name; the full name stays in the tooltip, the trace bar and every command.
-        let prefix = clusterName + "-"
-        let shortName = node.name.count > prefix.count && node.name.hasPrefix(prefix) ? String(node.name.dropFirst(prefix.count)) : node.name
+        let shortName = ClusterRecord.shortNodeName(node.name, in: clusterName)
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
@@ -1009,6 +1021,7 @@ private struct MachineRowCard: View {
                     machine.running ? store.stopMachine(machine.name) : store.openMachineInTerminal(machine.name)
                 }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .accessibilityLabel(busy ? "Working" : (machine.running ? "Stop \(machine.name)" : "Start \(machine.name)"))
                 .disabled(busy)
             }
 
@@ -1159,6 +1172,7 @@ private struct Column03VolumesImages: View {
                             Spacer(minLength: 4)
 
                             if !imgCat.unused.isEmpty || (store.diskUsage?.images.reclaimable ?? 0) > 0 {
+                                let pruneBusy = store.isBusy("prune-images") || store.isBusy("prune-all")
                                 let reclaimText = (store.diskUsage?.images.reclaimable ?? 0) > 0
                                     ? "Prune \(SystemDiskUsage.formatCompact(store.diskUsage?.images.reclaimable ?? 0))"
                                     : "Prune"
@@ -1168,6 +1182,7 @@ private struct Column03VolumesImages: View {
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                                 .lineLimit(1)
                                 .fixedSize()
+                                .disabled(pruneBusy || !store.engine.isRunning)
                             }
 
                             Button("+") { store.openCreate(mode: .pull) }
@@ -1282,6 +1297,7 @@ private struct VolumePillRow: View {
                     }
                 }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .accessibilityLabel(busy ? "Deleting \(vol.name)" : "Delete volume \(vol.name)")
                 .disabled(busy)
             } else if showSecondary, let firstMount = summary.mounts.first {
                 Button("Files") {
@@ -1321,6 +1337,7 @@ private struct ImageCompactCard: View {
         let img = entry.image
         let id = SwitchboardResourceID.image(img.reference)
         let displayName = store.displayName(for: id)
+        let busy = store.isBusy("image " + img.reference)
         let vis = store.visualState(for: id, faulted: false, searchableFields: [img.reference, displayName, entry.usageDetail, "img"])
         let showSecondary = hovering || rowFocused || vis.isSelected
 
@@ -1372,7 +1389,7 @@ private struct ImageCompactCard: View {
                 store.confirm(title: "Push \(img.reference)?", message: "Uploads the image to its registry.", confirmTitle: "Push", destructive: false) {
                     store.push(img)
                 }
-            }
+            }.disabled(busy)
             Button("Save Archive…") { store.save([img]) }
             Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
             Button("Copy Reference") { store.copy(img.reference) }
@@ -1381,7 +1398,7 @@ private struct ImageCompactCard: View {
                 store.confirm(title: "Delete \(img.reference)?", message: "Containers using this image keep it from being deleted.", confirmTitle: "Delete", destructive: true) {
                     store.delete(img)
                 }
-            }
+            }.disabled(busy)
         }
     }
 }
@@ -1427,8 +1444,10 @@ private struct UnusedImagesGroupRow: View {
                 }
                 .buttonStyle(.plain)
 
+                let pruneBusy = store.isBusy("prune-images") || store.isBusy("prune-all")
                 Button("Prune", action: onPrune)
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    .disabled(pruneBusy || !store.engine.isRunning)
             }
             .sbImageCard(inUse: false, highlight: vis.highlight, hovering: hovering)
             .opacity(vis.opacity)
@@ -1456,6 +1475,7 @@ private struct UnusedImageItemRow: View {
     var body: some View {
         let id = SwitchboardResourceID.image(image.reference)
         let displayName = store.displayName(for: id)
+        let busy = store.isBusy("image " + image.reference)
         let vis = store.visualState(for: id, faulted: false, searchableFields: [image.reference, displayName, "img", "unused"])
         let showSecondary = hovering || rowFocused || vis.isSelected
 
@@ -1506,7 +1526,7 @@ private struct UnusedImageItemRow: View {
                 store.confirm(title: "Delete \(image.reference)?", message: "Removes this image from the local store.", confirmTitle: "Delete", destructive: true) {
                     store.delete(image)
                 }
-            }
+            }.disabled(busy)
         }
     }
 }
@@ -1520,6 +1540,7 @@ struct SeamTraceBar: View {
         HStack(spacing: 10) {
             if let trace = store.activeTrace {
                 Circle().fill(Color.sbAccent).frame(width: 6.5, height: 6.5)
+                    .accessibilityHidden(true)
                 Text("SIGNAL TRACE")
                     .font(SBFont.sectionTitle)
                     .foregroundStyle(Color.sbAccent)
