@@ -5,45 +5,46 @@ import AppKit
 // Every color token lives here; views never use literal Color or opacity values.
 // Contrast verified in both light and dark appearances:
 //   - Body & secondary text >= 4.79:1 against every surface (canvas, well, surface, hover, selected, soft banners).
-//   - Structural lines (sbDivider, sbBorder, sbWire, semantic lines) >= 3.14:1 against every background including
+//   - Structural lines (sbDivider, sbBorder, sbWire, semantic lines) >= 3.16:1 against every background including
 //     hovered and selected rows in dark mode.
+//   - Selection (sbSelected) is a cool neutral grey clearly distinct from fault error tint (sbBadSoft).
 
 extension Color {
     // MARK: Neutral Surfaces
     static let sbCanvas = Color(light: 0xF5F5F4, dark: 0x0E0E0F)
     static let sbWell = Color(light: 0xEEEEEC, dark: 0x131315)
     static let sbSurface = Color(light: 0xFFFFFF, dark: 0x19191B)
-    static let sbHover = Color(light: 0xE6E6E3, dark: 0x222226)
-    static let sbSelected = Color(light: 0xFBF1EC, dark: 0x241E1B)
+    static let sbHover = Color(light: 0xEAEAE7, dark: 0x222226)
+    static let sbSelected = Color(light: 0xE7E8EC, dark: 0x24262B)
 
-    // MARK: Structural Lines (>= 3.14:1 against canvas, well, surface, hover, and selected)
-    static let sbDivider = Color(light: 0x80807D, dark: 0x6E6E76)
-    static let sbBorder = Color(light: 0x767673, dark: 0x76767F)
-    static let sbWire = Color(light: 0x6C6C69, dark: 0x82828B)
+    // MARK: Structural Lines (>= 3.16:1 against canvas, well, surface, hover, selected, and soft tints)
+    static let sbDivider = Color(light: 0x77777A, dark: 0x787882)
+    static let sbBorder = Color(light: 0x6E6E72, dark: 0x80808A)
+    static let sbWire = Color(light: 0x636368, dark: 0x8A8A94)
 
-    // MARK: Text Ink (>= 4.79:1 on all surfaces)
+    // MARK: Text Ink (>= 4.79:1 on all surfaces including selected)
     static let sbInk = Color(light: 0x18181B, dark: 0xEDEDED)
-    static let sbInk2 = Color(light: 0x4F4F56, dark: 0xAEAEB4)
+    static let sbInk2 = Color(light: 0x4A4A52, dark: 0xB2B2B9)
 
     // MARK: Signal Orange Accent (primary actions, active trace, exec prompt)
-    static let sbAccent = Color(light: 0xB23A0A, dark: 0xFF8157)
-    static let sbFill = Color(light: 0xC2410C, dark: 0xFF6A3D)
+    static let sbAccent = Color(light: 0xAD4300, dark: 0xFF885E)
+    static let sbFill = Color(light: 0xC2470A, dark: 0xFF6A3D)
     static let sbOnFill = Color(light: 0xFFFFFF, dark: 0x140702)
-    static let sbAccentSoft = Color(light: 0xB23A0A, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.13)
-    static let sbAccentLine = Color(light: 0xA6441E, dark: 0xD46846)
+    static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.13)
+    static let sbAccentLine = Color(light: 0xA64408, dark: 0xDC714E)
 
-    // MARK: Muted Runtime Status Colors (live state only)
+    // MARK: Muted Runtime Status Colors (live state only; fault tint never reused for selection)
     static let sbOk = Color(light: 0x166534, dark: 0x4ADE80)
     static let sbOkSoft = Color(light: 0x166534, lightAlpha: 0.08, dark: 0x4ADE80, darkAlpha: 0.11)
-    static let sbOkLine = Color(light: 0x297246, dark: 0x3DA967)
+    static let sbOkLine = Color(light: 0x246A3E, dark: 0x41B06C)
 
-    static let sbWarn = Color(light: 0x854D0E, dark: 0xFACC15)
+    static let sbWarn = Color(light: 0x7C470B, dark: 0xFACC15)
     static let sbWarnSoft = Color(light: 0x854D0E, lightAlpha: 0.08, dark: 0xFACC15, darkAlpha: 0.11)
-    static let sbWarnLine = Color(light: 0x8B5C1E, dark: 0xC6A21A)
+    static let sbWarnLine = Color(light: 0x805315, dark: 0xCEA91E)
 
     static let sbBad = Color(light: 0xB91C1C, dark: 0xF87171)
-    static let sbBadSoft = Color(light: 0xB91C1C, lightAlpha: 0.08, dark: 0xF87171, darkAlpha: 0.12)
-    static let sbBadLine = Color(light: 0xB83232, dark: 0xD46262)
+    static let sbBadSoft = Color(light: 0xB91C1C, lightAlpha: 0.09, dark: 0xF87171, darkAlpha: 0.12)
+    static let sbBadLine = Color(light: 0xB42B2B, dark: 0xDD6A6A)
 
     // MARK: Elevation & Scrim
     static let sbShadow = Color(light: 0x000000, lightAlpha: 0.14, dark: 0x000000, darkAlpha: 0.56)
@@ -549,97 +550,95 @@ struct SBMicroChip<Label: View>: View {
 // MARK: - Shape-Grammar Card Modifiers
 
 enum SBHighlightState: Equatable {
-    case normal, traced, focused, faulted
+    case normal, selected, tracedOrigin, traced, faulted
+
+    var isSelectedStyle: Bool { self == .selected || self == .tracedOrigin }
+}
+
+private func sbCardEdge(highlight: SBHighlightState, hovering: Bool, faulted: Bool = false) -> Color {
+    switch highlight {
+    case .tracedOrigin: return .sbAccent
+    case .traced: return .sbAccentLine
+    case .selected: return faulted ? .sbBad : .sbInk
+    case .faulted: return .sbBadLine
+    case .normal: return hovering ? .sbInk : .sbWire
+    }
 }
 
 extension View {
     /// Square-cornered container row (`3 pt` radius; solid when running, dashed when stopped).
-    func sbContainerCard(running: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
+    func sbContainerCard(running: Bool, faulted: Bool = false, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        let bg: Color = highlight == .faulted ? .sbBadSoft : (highlight == .focused ? .sbSelected : (hovering ? .sbHover : .sbSurface))
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
+        let bg: Color = (faulted || highlight == .faulted)
+            ? .sbBadSoft
+            : (highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface))
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering, faulted: faulted)
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         return self
             .padding(.horizontal, 9).padding(.vertical, 6)
             .background(bg, in: shape)
             .overlay {
                 shape.strokeBorder(
                     edge,
-                    style: running ? StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1)
-                                   : StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1, dash: [4, 3])
+                    style: running ? StrokeStyle(lineWidth: width)
+                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
                 )
             }
     }
 
     /// Full capsule volume pill (`999 pt` radius; solid = mounted, dashed = unused).
     func sbVolumePill(mounted: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let bg: Color = highlight == .focused ? .sbSelected : (hovering ? .sbHover : .sbWell)
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
+        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbWell)
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         return self
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(bg, in: Capsule())
             .overlay {
                 Capsule().strokeBorder(
                     edge,
-                    style: mounted ? StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1)
-                                   : StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1, dash: [4, 3])
+                    style: mounted ? StrokeStyle(lineWidth: width)
+                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
                 )
             }
     }
 
-    /// Compact stacked double-layer OCI image card (`2 pt` radius + offset back-edge card; solid = active, dashed = unused).
+    /// Compact OCI image card (`2 pt` radius). Active images draw a solid stacked card with an offset back-edge;
+    /// unused images and the grouped unused-images row draw one clean dashed outline only.
     func sbImageCard(inUse: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = highlight == .focused ? .sbSelected : (hovering ? .sbHover : .sbSurface)
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
-        let backEdge: Color = (highlight == .focused || highlight == .traced) ? .sbAccentLine : .sbWire
+        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface)
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
+        let backEdge: Color = (highlight == .tracedOrigin || highlight == .traced) ? .sbAccentLine : .sbWire
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         let borderStyle = inUse
-            ? StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1)
-            : StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1, dash: [4, 3])
-        let backBorderStyle = inUse
-            ? StrokeStyle(lineWidth: 1)
-            : StrokeStyle(lineWidth: 1, dash: [4, 3])
+            ? StrokeStyle(lineWidth: width)
+            : StrokeStyle(lineWidth: width, dash: [4, 3])
         return self
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background {
                 ZStack {
-                    shape.fill(Color.sbCanvas)
-                        .overlay { shape.strokeBorder(backEdge, style: backBorderStyle) }
-                        .offset(x: 3, y: 3)
+                    if inUse {
+                        shape.fill(Color.sbCanvas)
+                            .overlay { shape.strokeBorder(backEdge, lineWidth: 1) }
+                            .offset(x: 3, y: 3)
+                    }
                     shape.fill(bg)
                 }
             }
             .overlay {
                 shape.strokeBorder(edge, style: borderStyle)
             }
-            .padding(.trailing, 3).padding(.bottom, 3)
+            .padding(.trailing, inUse ? 3 : 0).padding(.bottom, inUse ? 3 : 0)
     }
 
     /// Heavy Kubernetes cluster chassis frame (`3 pt` solid top bar).
     func sbClusterCard(degraded: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        let bg: Color = highlight == .focused ? .sbSelected : .sbSurface
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
-        let topBar: Color = degraded ? .sbWarn : (highlight == .focused ? .sbAccent : .sbWire)
+        let bg: Color = highlight.isSelectedStyle ? .sbSelected : .sbSurface
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
+        let topBar: Color = degraded ? .sbWarn : (highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire))
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         return self
             .padding(.horizontal, 9).padding(.vertical, 8)
             .background(bg, in: shape)
@@ -648,21 +647,17 @@ extension View {
             }
             .clipShape(shape)
             .overlay {
-                shape.strokeBorder(edge, lineWidth: highlight == .focused ? 1.5 : 1)
+                shape.strokeBorder(edge, lineWidth: width)
             }
     }
 
     /// Cluster node blade with full-height `3.5 pt` solid left spine.
     func sbNodeBlade(faulted: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = faulted ? .sbBadSoft : (highlight == .focused ? .sbSelected : (hovering ? .sbHover : .sbWell))
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
-        let spine: Color = faulted ? .sbBad : (highlight == .focused ? .sbAccent : .sbWire)
+        let bg: Color = faulted ? .sbBadSoft : (highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbWell))
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering, faulted: faulted)
+        let spine: Color = faulted ? .sbBad : (highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire))
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         return self
             .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 6)
             .background(bg, in: shape)
@@ -671,21 +666,17 @@ extension View {
             }
             .clipShape(shape)
             .overlay {
-                shape.strokeBorder(edge, lineWidth: highlight == .focused ? 1.5 : 1)
+                shape.strokeBorder(edge, lineWidth: width)
             }
     }
 
     /// Standalone Linux machine chassis with full-height `4 pt` double left spine (distinct from cluster node's solid spine).
     func sbVMChassis(running: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = highlight == .focused ? .sbSelected : (hovering ? .sbHover : .sbSurface)
-        let edge: Color = switch highlight {
-        case .focused: .sbAccent
-        case .traced: .sbAccentLine
-        case .faulted: .sbBadLine
-        case .normal: hovering ? .sbInk : .sbWire
-        }
-        let spine: Color = highlight == .focused ? .sbAccent : .sbWire
+        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface)
+        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
+        let spine: Color = highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire)
+        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
         return self
             .padding(.leading, 11).padding(.trailing, 8).padding(.vertical, 6)
             .background(bg, in: shape)
@@ -700,8 +691,8 @@ extension View {
             .overlay {
                 shape.strokeBorder(
                     edge,
-                    style: running ? StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1)
-                                   : StrokeStyle(lineWidth: highlight == .focused ? 1.5 : 1, dash: [4, 3])
+                    style: running ? StrokeStyle(lineWidth: width)
+                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
                 )
             }
     }

@@ -43,7 +43,8 @@ struct WorkbenchDeckView: View {
     }
 
     private var deckTabBar: some View {
-        let reclaimShort = SystemDiskUsage.formatCompact(store.diskUsage?.reclaimableBytes ?? 0)
+        let reclaimBytes = store.diskUsage?.reclaimableBytes ?? 0
+        let reclaimShort = SystemDiskUsage.formatCompact(reclaimBytes)
         return HStack(alignment: .bottom, spacing: 4) {
             ScrollView(.horizontal) {
                 HStack(alignment: .bottom, spacing: 3) {
@@ -62,7 +63,7 @@ struct WorkbenchDeckView: View {
                 }
                 .buttonStyle(SBButtonStyle(tone: store.deckMode == .changes && store.deckHeight != .min ? .primary : .normal, compact: true))
 
-                Button("Disk (\(reclaimShort))") {
+                Button(reclaimBytes > 0 ? "Disk · \(reclaimShort) reclaimable" : "Disk") {
                     store.openUtility(.disk)
                 }
                 .buttonStyle(SBButtonStyle(tone: store.deckMode == .disk && store.deckHeight != .min ? .primary : .normal, compact: true))
@@ -284,7 +285,7 @@ private struct ResourceDeckContent: View {
                     let busy = store.isBusy(c.id)
                     let bad = SwitchboardFault.isFaultedState(c.state)
                     if c.running, let port = c.portMappings.first(where: { $0.url != nil }), let url = port.url {
-                        Button("Open :\(port.hostPort) ↗") { store.openPort(url, for: target) }
+                        Button("Open :\(String(port.hostPort)) ↗") { store.openPort(url, for: target) }
                             .buttonStyle(SBButtonStyle(tone: .plug, compact: true))
                     }
                     Button(c.running ? "Stop" : (bad ? "Restart" : "Start")) {

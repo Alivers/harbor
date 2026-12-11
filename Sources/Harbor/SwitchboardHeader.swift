@@ -199,7 +199,7 @@ struct SwitchboardHeader: View {
         } label: {
             HStack(spacing: 5) {
                 DiskMiniBar(activeFraction: activeFrac, reclaimFraction: reclaimFrac)
-                Text(reclaimable > 0 ? "\(SystemDiskUsage.formatCompact(reclaimable)) free" : "Disk clean")
+                Text(reclaimable > 0 ? "\(SystemDiskUsage.formatCompact(reclaimable)) reclaimable" : "Disk clean")
                     .font(SBFont.monoSmallMedium)
             }
         }

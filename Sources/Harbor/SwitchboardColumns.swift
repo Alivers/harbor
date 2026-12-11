@@ -229,8 +229,11 @@ extension Store {
 
         let dimmed: Bool = if filterByQuery { !qHit } else if trace != nil { !isTraced } else { false }
 
-        let highlight: SBHighlightState = if isFocused {
-            .focused
+        let isTraceOrigin = trace?.origin == id
+        let highlight: SBHighlightState = if isFocused && isTraceOrigin {
+            .tracedOrigin
+        } else if isFocused {
+            .selected
         } else if isTraced || qHit {
             .traced
         } else if faulted {
@@ -386,7 +389,7 @@ private struct NetworkRailSection: View {
                                 .lineLimit(1)
                         }
                         Rectangle()
-                            .fill(Color.sbWire)
+                            .fill(netTraced ? Color.sbAccentLine : Color.sbWire)
                             .frame(height: 1)
                             .frame(maxWidth: .infinity)
                         Text(summaryText)
@@ -462,7 +465,8 @@ private struct ContainerRowCard: View {
         let ipShort: String = {
             if bad { return container.state }
             if container.running, let addr = netInfo?.address, !addr.isEmpty {
-                return addr.split(separator: ".").last.map { ".\($0)" } ?? addr
+                let hostOnly = addr.split(separator: "/").first ?? Substring(addr)
+                return hostOnly.split(separator: ".").last.map { ".\($0)" } ?? String(hostOnly)
             }
             return container.state.lowercased()
         }()
@@ -586,7 +590,7 @@ private struct ContainerRowCard: View {
                 .padding(.leading, 20)
             }
         }
-        .sbContainerCard(running: container.running, highlight: vis.highlight, hovering: hovering)
+        .sbContainerCard(running: container.running, faulted: bad, highlight: vis.highlight, hovering: hovering)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .contextMenu {
@@ -604,7 +608,7 @@ private struct ContainerRowCard: View {
             Button("Files") { store.focus(id, subTab: .files, forceTrace: true) }.disabled(!container.running)
             Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
             ForEach(container.portMappings.compactMap(\.url), id: \.self) { url in
-                Button("Open \(url.host() ?? "localhost"):\(url.port ?? 0)") { store.openPort(url, for: id) }
+                Button("Open \(url.host() ?? "localhost"):\(String(url.port ?? 0))") { store.openPort(url, for: id) }
             }
             Divider()
             Button("Commit to Image…") { store.present(.commit(container)) }.disabled(busy)
@@ -628,7 +632,7 @@ private struct ContainerRowCard: View {
                 .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
                 .disabled(busy)
         } else if container.running, let port = firstPort, let url = port.url {
-            Button(":\(port.hostPort) ↗") { store.openPort(url, for: id) }
+            Button(":\(String(port.hostPort)) ↗") { store.openPort(url, for: id) }
                 .buttonStyle(SBButtonStyle(tone: .plug, compact: true))
                 .help("Open \(url.absoluteString)")
         } else if container.running {
@@ -769,7 +773,7 @@ private struct ClusterCardView: View {
         let vis = store.visualState(for: id, faulted: degraded, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
         let stateColor: Color = cluster.state == .running ? .sbOk : (degraded ? .sbWarn : .sbInk2)
 
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Button {
                     store.focus(id, toggleTraceIfSame: true)
@@ -832,7 +836,7 @@ private struct ClusterCardView: View {
                     }
                     .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
                 }
-                .padding(.horizontal, 7).padding(.vertical, 5)
+                .padding(.horizontal, 7).padding(.vertical, 3.5)
                 .background(Color.sbBadSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -841,7 +845,7 @@ private struct ClusterCardView: View {
             }
 
             // Vertical hierarchy rail connecting node blades
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(cluster.nodes) { node in
                     ClusterNodeRow(clusterName: cluster.name, node: node)
                 }
@@ -1046,7 +1050,7 @@ private struct Column03VolumesImages: View {
         VStack(spacing: 0) {
             ColumnHeaderBar(
                 title: "03 · Volumes & Images",
-                meta: unusedReclaim > 0 ? "\(SystemDiskUsage.formatCompact(unusedReclaim)) unused" : "\(volSummaries.count) vol · \(store.images.count) img",
+                meta: unusedReclaim > 0 ? "\(SystemDiskUsage.formatCompact(unusedReclaim)) reclaimable" : "\(volSummaries.count) vol · \(store.images.count) img",
                 collapseHelp: "Collapse Volumes & Images"
             ) {
                 store.toggleColumn(3)
@@ -1231,50 +1235,46 @@ private struct VolumePillRow: View {
         let showSecondary = hovering || rowFocused || vis.isSelected
         let busy = store.isBusy("volume " + vol.name)
 
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Button {
-                    store.focus(id, subTab: .overview, toggleTraceIfSame: true)
-                } label: {
-                    HStack(spacing: 6) {
-                        SBIcon(kind: .volume, size: 12, color: .sbInk2)
-                        Text(vol.name)
-                            .font(SBFont.rowName)
-                            .foregroundStyle(Color.sbInk)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        SBTag(text: "VOL")
-                        Spacer(minLength: 4)
-                        Text(vol.sizeLabel)
-                            .font(SBFont.monoSmall)
-                            .foregroundStyle(Color.sbInk2)
-                            .lineLimit(1)
-                            .fixedSize()
+        HStack(spacing: 6) {
+            Button {
+                store.focus(id, subTab: .overview, toggleTraceIfSame: true)
+            } label: {
+                HStack(spacing: 6) {
+                    SBIcon(kind: .volume, size: 12, color: .sbInk2)
+                    Text(vol.name)
+                        .font(SBFont.rowName)
+                        .foregroundStyle(Color.sbInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    SBTag(text: "VOL")
+                    if let rel = vis.relation {
+                        SBRelationTag(text: rel)
                     }
-                    .contentShape(.rect)
+                    Spacer(minLength: 4)
+                    Text(vol.sizeLabel)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbInk2)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .buttonStyle(.plain)
-                .focused($rowFocused)
-
-                if !summary.isMounted {
-                    Button(busy ? "…" : "Prune") {
-                        store.confirm(title: "Delete unattached volume \(vol.name)?", message: "Data inside this volume will be permanently deleted.", confirmTitle: "Delete", destructive: true) {
-                            store.deleteVolume(vol.name)
-                        }
-                    }
-                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                    .disabled(busy)
-                } else if showSecondary, let firstMount = summary.mounts.first {
-                    Button("Files") {
-                        store.focus(.container(firstMount.containerID), subTab: .files, forceTrace: true)
-                    }
-                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                }
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .focused($rowFocused)
 
-            if let rel = vis.relation {
-                SBRelationTag(text: rel)
-                    .padding(.leading, 18)
+            if !summary.isMounted {
+                Button(busy ? "…" : "Prune") {
+                    store.confirm(title: "Delete unattached volume \(vol.name)?", message: "Data inside this volume will be permanently deleted.", confirmTitle: "Delete", destructive: true) {
+                        store.deleteVolume(vol.name)
+                    }
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .disabled(busy)
+            } else if showSecondary, let firstMount = summary.mounts.first {
+                Button("Files") {
+                    store.focus(.container(firstMount.containerID), subTab: .files, forceTrace: true)
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
         }
         .sbVolumePill(mounted: summary.isMounted, highlight: vis.highlight, hovering: hovering)
@@ -1311,43 +1311,39 @@ private struct ImageCompactCard: View {
         let vis = store.visualState(for: id, faulted: false, searchableFields: [img.reference, displayName, entry.usageDetail, "img"])
         let showSecondary = hovering || rowFocused || vis.isSelected
 
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Button {
-                    store.focus(id, subTab: .overview, toggleTraceIfSame: true)
-                } label: {
-                    HStack(spacing: 5) {
-                        SBIcon(kind: .image, size: 12, color: .sbInk2)
-                        Text(displayName)
-                            .font(SBFont.rowName)
-                            .foregroundStyle(Color.sbInk)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        SBTag(text: "IMG")
-                        Spacer(minLength: 4)
-                        Text(entry.usageLabel)
-                            .font(SBFont.monoSmall)
-                            .foregroundStyle(Color.sbInk2)
-                            .fixedSize()
-                        Text(img.size)
-                            .font(SBFont.monoSmall)
-                            .foregroundStyle(Color.sbInk2)
-                            .fixedSize()
+        HStack(spacing: 6) {
+            Button {
+                store.focus(id, subTab: .overview, toggleTraceIfSame: true)
+            } label: {
+                HStack(spacing: 5) {
+                    SBIcon(kind: .image, size: 12, color: .sbInk2)
+                    Text(displayName)
+                        .font(SBFont.rowName)
+                        .foregroundStyle(Color.sbInk)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    SBTag(text: "IMG")
+                    if let rel = vis.relation {
+                        SBRelationTag(text: rel)
                     }
-                    .contentShape(.rect)
+                    Spacer(minLength: 4)
+                    Text(entry.usageLabel)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbInk2)
+                        .fixedSize()
+                    Text(img.size)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(Color.sbInk2)
+                        .fixedSize()
                 }
-                .buttonStyle(.plain)
-                .focused($rowFocused)
-
-                if showSecondary && !entry.usedByCluster {
-                    Button("Run") { store.openCreate(mode: .run, image: img.reference) }
-                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                }
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .focused($rowFocused)
 
-            if let rel = vis.relation {
-                SBRelationTag(text: rel)
-                    .padding(.leading, 17)
+            if showSecondary && !entry.usedByCluster {
+                Button("Run") { store.openCreate(mode: .run, image: img.reference) }
+                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
         }
         .sbImageCard(inUse: true, highlight: vis.highlight, hovering: hovering)
@@ -1528,11 +1524,14 @@ struct SeamTraceBar: View {
                                 .foregroundStyle(Color.sbInk2)
                         } else {
                             ForEach(trace.links) { link in
+                                let relPrefix = traceRelationPrefix(relation: link.relation, name: link.name)
                                 SBMicroChip(kind: .plain) {
                                     store.focus(link.id, forceTrace: true)
                                 } label: {
                                     HStack(spacing: 4) {
-                                        Text(link.relation).foregroundStyle(Color.sbAccent)
+                                        if !relPrefix.isEmpty {
+                                            Text(relPrefix).foregroundStyle(Color.sbAccent)
+                                        }
                                         Text(link.name).foregroundStyle(Color.sbInk)
                                     }
                                 }
@@ -1584,6 +1583,18 @@ struct SeamTraceBar: View {
         .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
         .accessibilityIdentifier("switchboard.seamBar")
+    }
+
+    private func traceRelationPrefix(relation: String, name: String) -> String {
+        let trimmed = relation.trimmingCharacters(in: .whitespaces)
+        let suffix = " " + name
+        if trimmed.lowercased().hasSuffix(suffix.lowercased()) {
+            return String(trimmed.dropLast(suffix.count))
+        }
+        if trimmed.caseInsensitiveCompare(name) == .orderedSame {
+            return ""
+        }
+        return trimmed
     }
 
     private func statusLegendItem(_ kind: SBStatusKind, _ label: String) -> some View {
