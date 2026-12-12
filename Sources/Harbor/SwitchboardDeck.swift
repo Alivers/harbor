@@ -48,8 +48,9 @@ struct WorkbenchDeckView: View {
     }
 
     private var deckTabBar: some View {
-        let reclaimBytes = store.diskUsage?.reclaimableBytes ?? 0
-        let reclaimShort = SystemDiskUsage.formatCompact(reclaimBytes)
+        let changesActive = store.deckMode == .changes && store.deckHeight != .min
+        let diskActive = store.deckMode == .disk && store.deckHeight != .min
+        let createActive = store.deckMode == .create && store.deckHeight != .min
         return HStack(alignment: .bottom, spacing: 4) {
             ScrollView(.horizontal) {
                 HStack(alignment: .bottom, spacing: 3) {
@@ -63,20 +64,31 @@ struct WorkbenchDeckView: View {
             Spacer(minLength: 4)
 
             HStack(spacing: 4) {
-                Button("Since \(store.lastVisitTimeLabel) (\(store.unseenChangeCount))") {
+                Button {
                     store.openUtility(.changes)
+                } label: {
+                    HStack(spacing: 5) {
+                        if store.unseenChangeCount > 0 {
+                            Circle()
+                                .fill(changesActive ? Color.sbOnFill : Color.sbAccent)
+                                .frame(width: 5.5, height: 5.5)
+                                .accessibilityHidden(true)
+                        }
+                        Text("Changes")
+                    }
                 }
-                .buttonStyle(SBButtonStyle(tone: store.deckMode == .changes && store.deckHeight != .min ? .primary : .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: changesActive ? .primary : .normal, compact: true))
+                .accessibilityLabel(store.unseenChangeCount > 0 ? "Changes, \(store.unseenChangeCount) unseen" : "Changes")
 
-                Button(reclaimBytes > 0 ? "Disk · \(reclaimShort) reclaimable" : "Disk") {
+                Button("Disk") {
                     store.openUtility(.disk)
                 }
-                .buttonStyle(SBButtonStyle(tone: store.deckMode == .disk && store.deckHeight != .min ? .primary : .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: diskActive ? .primary : .normal, compact: true))
 
-                Button("+ New") {
+                Button("New") {
                     store.openUtility(.create)
                 }
-                .buttonStyle(SBButtonStyle(tone: store.deckMode == .create && store.deckHeight != .min ? .primary : .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: createActive ? .primary : .normal, compact: true))
 
                 Rectangle().fill(Color.sbHairline).frame(width: 1, height: 14).padding(.horizontal, 2)
 
@@ -518,22 +530,8 @@ private struct ResourceDeckContent: View {
 
     private func resourceNotice(for target: SwitchboardResourceID) -> (tag: String, message: String, color: Color, bg: Color, line: Color)? {
         switch target {
-        case .clusterNode(let clu, let nodeName):
-            let node = store.clusters.first { $0.name == clu }?.nodes.first { $0.name == nodeName }
-            if node?.running == false {
-                return ("NODE NOT READY", "Cluster nodes in Apple Container 1.7.1 support logs, stats, inspect, and shell only — inspect logs or recreate \(clu).", .sbBad, .sbBadSoft, .sbBadLine)
-            }
-            return ("K8S NODE", "Cluster nodes in Apple Container 1.7.1 support logs, stats, inspect, and shell only (no node start/stop/restart).", .sbInk2, .sbWell, .sbDivider)
-        case .cluster(let name):
-            if let clu = store.clusters.first(where: { $0.name == name }), clu.state == .degraded {
-                return ("DEGRADED", "\(clu.runningNodes)/\(clu.nodes.count) nodes ready. Apple Container 1.7.1 has no cluster start — inspect node logs or recreate the cluster.", .sbWarn, .sbWarnSoft, .sbWarnLine)
-            }
-            return nil
-        case .container(let id):
-            if let c = store.containers.first(where: { $0.id == id }), SwitchboardFault.isFaultedState(c.state) {
-                return ("STATE UNKNOWN", "Container \(c.name) reported RuntimeStatus 'unknown'. Check logs below or inspect its JSON state.", .sbBad, .sbBadSoft, .sbBadLine)
-            }
-            return nil
+        case .clusterNode:
+            return ("K8S NODE", "Cluster nodes in Apple Container 1.7.1 support logs, stats, inspect, and shell only (no node start/stop/restart).", .sbInk2, .sbWell, .sbHairline)
         default:
             return nil
         }
@@ -1214,7 +1212,7 @@ private struct DeckStatsPane: View {
                 ("resource", store.displayName(for: target), target.code, 1.0),
                 ("platform", "linux/arm64", "Apple Container", 1.0),
                 ("engine", store.installedVersion ?? "1.7.1", store.engine.isRunning ? "running" : "stopped", store.engine.isRunning ? 1.0 : 0.0),
-                ("reclaimable", SystemDiskUsage.formatCompact(store.diskUsage?.reclaimableBytes ?? 0), "system df", store.diskUsage?.reclaimableFraction ?? 0)
+                ("reclaimable", store.formattedReclaimableBytes(), "system df", store.diskUsage?.reclaimableFraction ?? 0)
             ]
         }
     }
@@ -1532,7 +1530,8 @@ private struct DiskDeckContent: View {
     var body: some View {
         let df = store.diskUsage ?? SystemDiskUsage()
         let activeStr = SystemDiskUsage.formatCompact(df.activeBytes)
-        let reclaimStr = SystemDiskUsage.formatCompact(df.reclaimableBytes)
+        let reclaimBytes = store.totalReclaimableBytes
+        let reclaimStr = store.formattedReclaimableBytes()
         let bld = store.engine.isRunning ? store.builderStatus : nil
         let bldExists = bld != nil
         let bldStateText = store.engine.isRunning ? (bld?.state ?? "none") : "engine stopped"
@@ -1570,7 +1569,7 @@ private struct DiskDeckContent: View {
 
                 Spacer(minLength: 4)
 
-                let canPruneAny = df.reclaimableBytes > 0
+                let canPruneAny = reclaimBytes > 0
                     || !store.imageCatalog.unused.isEmpty
                     || store.volumeSummaries.contains(where: { !$0.isMounted })
                     || store.containers.contains(where: { !$0.running })

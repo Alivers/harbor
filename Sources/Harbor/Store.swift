@@ -433,14 +433,18 @@ struct SlowRefreshScope: OptionSet {
         return fmt.string(from: lastVisitDate)
     }
 
+    var totalReclaimableBytes: Int64 {
+        diskUsage?.reclaimableBytes ?? 0
+    }
+
+    func formattedReclaimableBytes() -> String {
+        SystemDiskUsage.formatCompact(totalReclaimableBytes)
+    }
+
     var totalClusterNodes: Int { clusters.reduce(0) { $0 + $1.nodes.count } }
     var runningClusterNodes: Int { clusters.reduce(0) { $0 + $1.runningNodes } }
     var runningContainersCount: Int { containers.filter(\.running).count }
     var runningMachinesCount: Int { machines.filter(\.running).count }
-
-    var globalCountRollup: String {
-        "\(runningContainersCount)/\(containers.count) ctr · \(runningClusterNodes)/\(totalClusterNodes) k8s · \(runningMachinesCount)/\(machines.count) VM"
-    }
 
     /// All network groups in Column 01: configured networks plus any network referenced by containers.
     var effectiveNetworks: [NetworkRecord] {

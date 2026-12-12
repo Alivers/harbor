@@ -309,7 +309,6 @@ private struct NetworkRailSection: View {
         let allMembers = store.containers(on: network.name)
         let members = allMembers.filter(matchesFilter)
         let upInNet = allMembers.filter(\.running).count
-        let badInNet = allMembers.filter { SwitchboardFault.isFaultedState($0.state) }.count
         let folded = store.foldedNetworks.contains(network.name)
 
         let netID = SwitchboardResourceID.network(network.name)
@@ -324,9 +323,7 @@ private struct NetworkRailSection: View {
 
         let railColor: Color = netTraced ? .sbAccent : .sbRail
         let labelColor: Color = netTraced ? .sbAccent : .sbInk
-        let summaryText = badInNet > 0
-            ? "\(upInNet)/\(allMembers.count) up · \(badInNet) fault"
-            : "\(upInNet)/\(allMembers.count) up"
+        let summaryText = "\(upInNet)/\(allMembers.count) up"
 
         VStack(alignment: .leading, spacing: 4) {
             // Clean network header line (no dashed box or kind tag)
@@ -364,7 +361,7 @@ private struct NetworkRailSection: View {
                         Spacer(minLength: 8)
                         Text(summaryText)
                             .font(SBFont.monoSmall)
-                            .foregroundStyle(badInNet > 0 ? Color.sbBad : Color.sbInk2)
+                            .foregroundStyle(Color.sbInk2)
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(1)
@@ -1096,12 +1093,11 @@ private struct Column03VolumesImages: View {
         let mountedVols = volSummaries.filter(\.isMounted).count
         let unusedVols = volSummaries.count - mountedVols
         let imgCat = store.imageCatalog
-        let unusedReclaim = (store.diskUsage?.images.reclaimable ?? 0) + (store.diskUsage?.volumes.reclaimable ?? 0)
 
         VStack(spacing: 0) {
             ColumnHeaderBar(
                 title: "03 · Volumes & Images",
-                meta: unusedReclaim > 0 ? "\(SystemDiskUsage.formatCompact(unusedReclaim)) reclaimable" : "\(volSummaries.count) vol · \(store.images.count) img",
+                meta: "\(volSummaries.count) vol · \(store.images.count) img",
                 collapseHelp: "Collapse Volumes & Images"
             ) {
                 store.toggleColumn(3)

@@ -48,33 +48,14 @@ struct SwitchboardHeader: View {
         }
     }
 
-    // MARK: Health / Fault Badge
+    // MARK: Healthy Badge (Shown Only When Healthy; Faults Live Strictly in the Fault Strip)
 
     @ViewBuilder
     private var healthOrFaultBadge: some View {
-        let faults = store.activeFaults
-        if !faults.isEmpty {
-            Button {
-                if let first = faults.first {
-                    store.runFaultAction(first.primaryAction)
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    SBStatusGlyph(status: .bad, size: 8.5, decorative: true)
-                    Text("\(faults.count) \(faults.count == 1 ? "fault" : "faults") · \(store.runningContainersCount)/\(store.containers.count) up")
-                        .font(SBFont.monoSmallMedium)
-                }
-            }
-            .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
-            .fixedSize()
-            .help("Jump to first active fault")
-            .accessibilityIdentifier("header.faultBadge")
-        } else {
+        if store.activeFaults.isEmpty {
             HStack(spacing: 5) {
                 SBStatusGlyph(status: store.engine.isRunning ? .ok : .idle, size: 8, decorative: true)
-                Text(store.engine.isRunning
-                     ? "Healthy · \(store.runningContainersCount)/\(store.containers.count) up"
-                     : "Connecting…")
+                Text(store.engine.isRunning ? "Healthy" : "Connecting…")
                     .font(SBFont.monoSmallMedium)
                     .foregroundStyle(store.engine.isRunning ? Color.sbOk : Color.sbInk2)
             }
@@ -229,7 +210,7 @@ struct SwitchboardHeader: View {
 
     private var diskReclaimPill: some View {
         let df = store.diskUsage
-        let reclaimable = df?.reclaimableBytes ?? 0
+        let reclaimable = store.totalReclaimableBytes
         let activeFrac = df?.activeFraction ?? 0
         let reclaimFrac = df?.reclaimableFraction ?? 0
         return SBPillButton(active: store.deckMode == .disk && store.deckHeight != .min) {
@@ -238,7 +219,7 @@ struct SwitchboardHeader: View {
             HStack(spacing: 5) {
                 DiskMiniBar(activeFraction: activeFrac, reclaimFraction: reclaimFrac)
                     .accessibilityHidden(true)
-                Text(reclaimable > 0 ? "\(SystemDiskUsage.formatCompact(reclaimable)) reclaimable" : "Disk clean")
+                Text(reclaimable > 0 ? "\(store.formattedReclaimableBytes()) reclaimable" : "Disk clean")
                     .font(SBFont.monoSmallMedium)
             }
         }
@@ -1198,13 +1179,6 @@ struct FaultStripView: View {
                     }
                 }
                 .scrollIndicators(.never)
-
-                Spacer(minLength: 4)
-
-                Text(store.globalCountRollup)
-                    .font(SBFont.monoSmall)
-                    .foregroundStyle(Color.sbInk2)
-                    .fixedSize()
             }
             .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 5)
             .frame(minHeight: 34)
