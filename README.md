@@ -21,15 +21,15 @@ This is the **0.4 preview** and requires **macOS 27** on Apple silicon and **App
   - **Utility modes (`Changes`, `Disk`, `New`)**: a "Since last visit" activity ledger (`⌘4`), disk usage & safe 1.7.1 reclaim cards (`⌘5`), and an inline **New** builder (`Run` / `Pull` / `Build`) with live `$ container …` CLI preview.
 - **Inline `⌘K` filter & command bar.** Filter visible resources as you type or enter natural commands (`run`, `logs`, `shell`, `pull`, `build`, `start`, `stop`, `restart`, `df`, `kubeconfig`) with an exact `$ container …` preview before running and automatic refusal of lifecycle commands on cluster nodes.
 - **Nothing blocks.** Starting, stopping, building, or pulling runs in the background, and several jobs can run at once; only the resource a job changes is locked.
-- **Run Container form.** Use the inline **New** tab for fast creation or **Run Container (Advanced)… (`⇧⌘N`)** to pick networks and named volumes, mount folders, and configure Delete-when-stopped, architecture, init process, read-only root, entrypoint, working directory, user, labels, and DNS aliases (extra names such as `api.test`, or `.gateway.test` for every name below it).
+- **Run Container form.** Use the inline **New** tab for fast creation or **Run container (advanced)… (`⇧⌘N`)** to pick networks and named volumes, mount folders, and configure Delete-when-stopped, architecture, init process, read-only root, entrypoint, working directory, user, labels, and DNS aliases (extra names such as `api.test`, or `.gateway.test` for every name below it).
 - **Images.** Pull, build from a Dockerfile, tag, push, inspect, save to and load from archives, and prune unused images. Active images display container badges while unused images stay grouped until expanded or pruned.
 - **Kubernetes.** Create Cluster supports groups of differently sized workers, the shared local image store (`--shared-image-store`, with its security warning), pod network choice, control-plane resources, and node image. Column 02 reads `cluster list --format json` and `--nodes`, surfacing running, degraded, and stopped clusters alongside each node's state, logs, inspect, stats, and shell.
 - **Container DNS defaults.** The Engine panel (from the Host bar popover or Switchboard menu) edits `[container.dns]` in `~/.config/container/config.toml` (domain, nameservers, search domains, options for `run`, `build`, and `builder start`) and offers to restart the engine to apply changes.
 - **Updates.** Harbor checks GitHub once a day for a new Apple Container release (turn it off in Settings). When an update is available, the Engine panel offers one-click updating via Homebrew or Apple's signed installer (whichever installed it), stopping and restarting the engine automatically.
-- **Drag and drop.** Drop `.tar`/`.tgz` image archives to load them, or a folder or Dockerfile to open the Build Image form.
+- **Drag and drop.** Drop `.tar`/`.tgz` image archives to load them, or a folder or Dockerfile to open the Build image form.
 - **Menu bar.** The Harbor menu shows the engine and running containers, with quick actions, while the window is closed. Turn it off in Settings.
 - **Notifications.** A job that fails or takes more than a few seconds while Harbor is in the background posts a notification. Turn it off in Settings.
-- **First run.** If the CLI is missing, Harbor shows a guided setup panel with one-click Homebrew or official signed installer setup. If the engine is stopped, a single **Start Engine** button starts it.
+- **First run.** If the CLI is missing, Harbor shows a guided setup panel with one-click Homebrew or official signed installer setup. If the engine is stopped, a single **Start engine** button starts it.
 - **Keyboard.** `⌘K` focuses Command & Filter, `⌘N` opens New (`⇧⌘N` Advanced Run, `⇧⌘P` Pull, `⇧⌘B` Build), `⌘O` loads an image archive, `⌘1`/`⌘2`/`⌘3` collapse or expand Columns 01–03, `⌘4` opens Changes, `⌘5` opens Disk, `⇧⌘E` toggles the Host popover, `⌘L` opens all 67 native CLI commands, `⌘R` refreshes, and `⌘F` inside logs/output finds text.
 
 ## Feature coverage
@@ -54,7 +54,7 @@ Every command panel first reads the local `--help` and checks that the help belo
 
 ## Getting started
 
-Open `Harbor.app` (macOS 27, Apple silicon). If the CLI is missing or the engine is stopped, the Switchboard shows a guided setup or Start Engine banner while keeping the Engine panel available from the Host bar.
+Open `Harbor.app` (macOS 27, Apple silicon). If the CLI is missing or the engine is stopped, the Switchboard shows a guided setup or Start engine banner while keeping the Engine panel available from the Host bar.
 
 1. **Install Apple Container.** Harbor does not bundle the runtime, but it installs it when you ask:
    - **Install with Homebrew** (offered when Homebrew is present) runs `brew install container` inside Harbor, with its output in the activity list. No password is needed.
@@ -62,7 +62,7 @@ Open `Harbor.app` (macOS 27, Apple silicon). If the CLI is missing or the engine
    - **Other Options** runs the Homebrew install in Terminal (for setups where it asks for a password), opens the releases page, or lets you point Settings at an existing CLI.
 
    Harbor finds the CLI in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`, including one installed outside Harbor while it runs.
-2. **Start the engine.** After an install from Harbor, the engine starts by itself; otherwise click **Start Engine**. The first start downloads the recommended Linux kernel.
+2. **Start the engine.** After an install from Harbor, the engine starts by itself; otherwise click **Start engine**. The first start downloads the recommended Linux kernel.
 3. **Run your first container.** Press **⌘N** to open the Deck's New tab, or **⌘K** to search and run any native command.
 
 Arguments in the command panel are examples (row actions prefill the resource you picked); check names and paths before running. Single and double quotes are supported; there is no shell expansion, piping or redirection.

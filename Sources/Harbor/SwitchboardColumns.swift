@@ -561,12 +561,12 @@ private struct ContainerRowCard: View {
                                 SBInlineMetaLink(text: item.label, truncation: item.truncation, action: item.action)
                             }
                         }
-                        .layoutPriority(2)
+                        .layoutPriority(1)
                     }
                     Spacer(minLength: 6)
                     if let rel = vis.relation {
                         SBRelationTag(text: rel)
-                            .layoutPriority(0)
+                            .layoutPriority(2)
                     }
                 }
                 .frame(minHeight: 16)

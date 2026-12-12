@@ -511,11 +511,12 @@ struct SBTag: View {
 struct SBRelationTag: View {
     let text: String
     var body: some View {
+        // Relation tags are short and are the point of a trace, so they never truncate; neighbours give way.
         Text("↳ " + text)
             .font(SBFont.monoSmallMedium)
             .foregroundStyle(Color.sbAccent)
             .lineLimit(1)
-            .truncationMode(.tail)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 5)
             .frame(height: 17)
             .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
