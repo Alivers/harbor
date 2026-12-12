@@ -31,8 +31,12 @@ struct SwitchboardHeader: View {
 
             Spacer(minLength: 4)
 
-            changesPill
-            diskReclaimPill
+            if store.engine.isRunning || !store.runningJobs.isEmpty {
+                changesPill
+            }
+            if store.engine.isRunning {
+                diskReclaimPill
+            }
             legendButton
             newButton
         }
@@ -75,7 +79,11 @@ struct SwitchboardHeader: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.sbInk2)
                 .accessibilityHidden(true)
-            TextField("Find or run: nginx on 8080:80, logs …, pull alpine…", text: query)
+            TextField(
+                "Find or run a command",
+                text: query,
+                prompt: Text("Find or run a command (e.g. run nginx on 8080)").foregroundStyle(Color.sbPlaceholder)
+            )
                 .textFieldStyle(.plain)
                 .font(SBFont.button)
                 .foregroundStyle(Color.sbInk)
@@ -302,12 +310,17 @@ private struct HostSegmentedBar: View {
             } label: {
                 Text("▾").font(SBFont.monoSmallMedium)
             }
-            .help("Toggle host runtime fabric details (⇧⌘E)")
-            .accessibilityLabel("Toggle host fabric details")
+            .help("Toggle host details (⇧⌘E)")
+            .accessibilityLabel("Toggle host details")
         }
         .frame(height: 26)
         .background(Color.sbControlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: HostBarOriginXKey.self, value: proxy.frame(in: .named("switchboardWindow")).minX)
+            }
+        }
         .fixedSize()
     }
 
@@ -413,7 +426,7 @@ struct HostFabricPopover: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Host runtime fabric · macOS 27")
+                Text("This Mac · macOS 27")
                     .font(SBFont.bodySemibold)
                     .foregroundStyle(Color.sbInk)
                 Spacer()
@@ -505,7 +518,7 @@ struct HostFabricPopover: View {
                     } label: {
                         HStack(spacing: 6) {
                             SBIcon(kind: .registry, size: 12, color: .sbInk2)
-                            Text(store.registries.first?.hostname ?? "registries")
+                            Text("Registries")
                                 .font(SBFont.rowName)
                                 .foregroundStyle(Color.sbInk)
                                 .lineLimit(1)
@@ -517,8 +530,10 @@ struct HostFabricPopover: View {
                     .buttonStyle(.plain)
 
                     if let op = NativeOperation.named("registry login") {
-                        Button("Log in") { store.present(.operation(NativeRequest(op))) }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        Button(store.registries.isEmpty ? "Log in" : "Add…") {
+                            store.present(.operation(NativeRequest(op)))
+                        }
+                        .buttonStyle(SBButtonStyle(tone: store.registries.isEmpty ? .normal : .ghost, compact: true))
                     }
                 }
 
@@ -822,7 +837,8 @@ struct CommandDropdownOverlay: View {
                 Text(parsed.title)
                     .font(SBFont.bodySemibold)
                     .foregroundStyle(parsed.isWarning ? Color.sbWarn : Color.sbInk)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 Spacer(minLength: 4)
                 if parsed.action == .noClusters {
                     Button(parsed.buttonLabel) {
@@ -840,11 +856,7 @@ struct CommandDropdownOverlay: View {
                 }
             }
             if !parsed.cliPreview.isEmpty {
-                Text("$ " + parsed.cliPreview)
-                    .font(SBFont.monoSmall)
-                    .foregroundStyle(Color.sbInk2)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                SBCommandTokensView(tokens: SwitchboardCommandTokens.split(parsed.cliPreview))
             }
         }
         .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 7)
@@ -1166,7 +1178,7 @@ struct FaultStripView: View {
                                 Button(fault.primaryLabel) {
                                     store.runFaultAction(fault.primaryAction)
                                 }
-                                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                                .buttonStyle(SBButtonStyle(tone: fault.id == "engine-stopped" ? .normal : .primary, compact: true))
                                 if let secLabel = fault.secondaryLabel, let secAct = fault.secondaryAction {
                                     Button(secLabel) {
                                         store.runFaultAction(secAct)

@@ -42,16 +42,16 @@ struct HarborCommands: Commands {
             .keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Container / Image") { store.openCreate(mode: .run) }.keyboardShortcut("n")
-            Button("Run Container (Advanced)…") { store.present(.run(RunOptions())) }.keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("Pull Image") { store.openCreate(mode: .pull) }.keyboardShortcut("p", modifiers: [.command, .shift])
-            Button("Build Image") { store.openCreate(mode: .build) }.keyboardShortcut("b", modifiers: [.command, .shift])
+            Button("New container or image") { store.openCreate(mode: .run) }.keyboardShortcut("n")
+            Button("Run container (advanced)…") { store.present(.run(RunOptions())) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Pull image") { store.openCreate(mode: .pull) }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Build image") { store.openCreate(mode: .build) }.keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
-            Button("Load Image Archive…") { store.loadImages() }.keyboardShortcut("o")
+            Button("Load image archive…") { store.loadImages() }.keyboardShortcut("o")
         }
         CommandGroup(after: .toolbar) {
-            Button("Find or Run Command") { store.focusCommandBar() }.keyboardShortcut("k")
-            Button("Copy Context JSON") {
+            Button("Find or run command") { store.focusCommandBar() }.keyboardShortcut("k")
+            Button("Copy context JSON") {
                 if case .container(let id) = store.activeTarget {
                     store.copyAgentContext(for: id)
                 } else {
@@ -63,16 +63,16 @@ struct HarborCommands: Commands {
             Button("Refresh") { Task { await store.refresh(slowScope: .all) } }.keyboardShortcut("r")
         }
         CommandMenu("Switchboard") {
-            Button("Toggle Column 01 · Networks & Containers") { store.toggleColumn(1) }.keyboardShortcut("1")
-            Button("Toggle Column 02 · Clusters & VMs") { store.toggleColumn(2) }.keyboardShortcut("2")
-            Button("Toggle Column 03 · Volumes & Images") { store.toggleColumn(3) }.keyboardShortcut("3")
+            Button("Toggle column 01 · Networks & containers") { store.toggleColumn(1) }.keyboardShortcut("1")
+            Button("Toggle column 02 · Clusters & VMs") { store.toggleColumn(2) }.keyboardShortcut("2")
+            Button("Toggle column 03 · Volumes & images") { store.toggleColumn(3) }.keyboardShortcut("3")
             Divider()
-            Button("Changes Since Last Visit") { store.openUtility(.changes) }.keyboardShortcut("4")
-            Button("Disk Usage & Cleanup") { store.openUtility(.disk) }.keyboardShortcut("5")
+            Button("Changes since last visit") { store.openUtility(.changes) }.keyboardShortcut("4")
+            Button("Disk usage & cleanup") { store.openUtility(.disk) }.keyboardShortcut("5")
             Divider()
-            Button("Host Runtime Fabric") { store.hostPopoverOpen.toggle() }.keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("Engine & DNS Defaults…") { store.present(.engine) }
-            Button("All \(NativeOperation.all.count) Native Commands…") { store.present(.catalog) }.keyboardShortcut("l")
+            Button("This Mac & engine") { store.hostPopoverOpen.toggle() }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Engine & DNS defaults…") { store.present(.engine) }
+            Button("All \(NativeOperation.all.count) native commands…") { store.present(.catalog) }.keyboardShortcut("l")
         }
     }
 }

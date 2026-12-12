@@ -15,7 +15,7 @@ struct EngineSetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("Set Up Apple Container")
+                        Text("Set up Apple Container")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Color.sbInk)
                         Text("Harbor drives Apple's official container CLI directly. Install it and start the engine; Switchboard connects automatically.")
@@ -73,7 +73,7 @@ struct SetupGuide: View {
                     if case .stopped(let reason) = store.engine {
                         Text(reason).font(SBFont.monoSmall).foregroundStyle(Color.sbInk2).lineLimit(3).textSelection(.enabled)
                     }
-                    Button("Start Engine") { store.startEngine() }
+                    Button("Start engine") { store.startEngine() }
                         .buttonStyle(SBButtonStyle(tone: .primary))
                 case .pending:
                     Text("Starts automatically once installation finishes.").font(SBFont.body).foregroundStyle(Color.sbInk2)
@@ -84,9 +84,9 @@ struct SetupGuide: View {
                     Text("Available once the engine runs.").font(SBFont.body).foregroundStyle(Color.sbInk2)
                 } else {
                     HStack(spacing: 8) {
-                        Button("Run Container") { store.dismissSheet(); store.openCreate(mode: .run) }
+                        Button("Run container") { store.dismissSheet(); store.openCreate(mode: .run) }
                             .buttonStyle(SBButtonStyle(tone: .primary))
-                        Button("Pull Image") { store.dismissSheet(); store.openCreate(mode: .pull) }
+                        Button("Pull image") { store.dismissSheet(); store.openCreate(mode: .pull) }
                             .buttonStyle(SBButtonStyle(tone: .normal))
                     }
                 }
@@ -114,16 +114,16 @@ struct SetupGuide: View {
             if store.homebrew != nil {
                 Button("Install with Homebrew") { store.installWithHomebrew() }
                     .buttonStyle(SBButtonStyle(tone: .primary))
-                Button("Download Official Installer") { store.installWithOfficialInstaller() }
+                Button("Download official installer") { store.installWithOfficialInstaller() }
                     .buttonStyle(SBButtonStyle(tone: .normal))
             } else {
-                Button("Download Official Installer") { store.installWithOfficialInstaller() }
+                Button("Download official installer") { store.installWithOfficialInstaller() }
                     .buttonStyle(SBButtonStyle(tone: .primary))
             }
-            Menu("Other Options") {
+            Menu("Other options") {
                 if store.homebrew != nil { Button("Install with Homebrew in Terminal") { store.installWithHomebrewInTerminal() } }
-                Link("Open the Releases Page", destination: InstallerPackage.releasesPage)
-                Button("Use an Existing CLI…") { store.present(.settings) }
+                Link("Open the releases page", destination: InstallerPackage.releasesPage)
+                Button("Use an existing CLI…") { store.present(.settings) }
             }
             .fixedSize()
         }
@@ -139,7 +139,7 @@ struct SetupGuide: View {
             Text(Self.lastLine(of: job.output) ?? "Working…")
                 .font(SBFont.monoSmall).foregroundStyle(Color.sbInk2).lineLimit(2)
             HStack(spacing: 6) {
-                Button("Show Output") { store.present(.output(job)) }
+                Button("Show output") { store.present(.output(job)) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                 Button("Cancel") { job.cancel() }
                     .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
@@ -152,7 +152,7 @@ struct SetupGuide: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(prefix + ": " + (Self.lastLine(of: job.output) ?? "see the output"))
                     .font(SBFont.body).foregroundStyle(Color.sbBad).lineLimit(2)
-                Button("Show Output") { store.present(.output(job)) }
+                Button("Show output") { store.present(.output(job)) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
         }
@@ -226,22 +226,22 @@ struct EngineModalView: View {
                     }
                     Spacer()
                     if store.engine.isRunning {
-                        Button("Restart Engine") {
+                        Button("Restart engine") {
                             store.confirm(title: "Restart Apple Container?", message: "All running containers stop, and do not start again on their own.", confirmTitle: "Restart", destructive: true) {
                                 store.restartEngine()
                             }
                         }
                         .buttonStyle(SBButtonStyle(tone: .normal))
                         .disabled(busy)
-                        Button("Stop Engine") {
-                            store.confirm(title: "Stop Apple Container?", message: "All running containers stop with it.", confirmTitle: "Stop Engine", destructive: true) {
+                        Button("Stop engine") {
+                            store.confirm(title: "Stop Apple Container?", message: "All running containers stop with it.", confirmTitle: "Stop engine", destructive: true) {
                                 store.stopEngine()
                             }
                         }
                         .buttonStyle(SBButtonStyle(tone: .danger))
                         .disabled(busy)
                     } else if case .stopped = store.engine {
-                        Button(busy ? "Starting…" : "Start Engine") { store.startEngine() }
+                        Button(busy ? "Starting…" : "Start engine") { store.startEngine() }
                             .buttonStyle(SBButtonStyle(tone: .primary))
                             .disabled(busy)
                     }
@@ -289,8 +289,8 @@ struct EngineModalView: View {
                     ContainerDNSDefaultsCard()
                 }
 
-                SBFormSection(title: "System Operations", footer: "Quitting Harbor leaves the Apple Container engine and running containers untouched.") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 205), spacing: 8)], spacing: 8) {
+                SBFormSection(title: "System operations", footer: "Quitting Harbor leaves the Apple Container engine and running containers untouched.") {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(NativeOperation.operations(in: "System")) { OperationTile(operation: $0) }
                     }
                 }
@@ -334,10 +334,11 @@ private struct ContainerDNSDefaultsCard: View {
     }
 
     var body: some View {
-        SBFormSection(title: "Container DNS Defaults ([container.dns])",
+        SBFormSection(title: "DNS defaults",
                       footer: "Used by container run, build and builder start when no --dns* flag is given. Separate multiple values with commas.") {
-            HStack {
+            HStack(spacing: 6) {
                 Text(file.path).font(SBFont.monoSmall).foregroundStyle(Color.sbInk2).lineLimit(1).truncationMode(.middle)
+                Text("· container.dns").font(SBFont.monoSmall).foregroundStyle(Color.sbInk2).fixedSize()
                 Spacer()
                 Button("Open config.toml") { NSWorkspace.shared.open(file) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
@@ -357,7 +358,7 @@ private struct ContainerDNSDefaultsCard: View {
                 }
                 Spacer(minLength: 4)
                 if pendingRestart {
-                    Button("Restart Engine") {
+                    Button("Restart engine") {
                         store.confirm(title: "Restart Apple Container?", message: "All running containers stop, and do not start again on their own.", confirmTitle: "Restart", destructive: true) {
                             store.restartEngine()
                         }
@@ -405,7 +406,7 @@ private struct ContainerDNSDefaultsCard: View {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try updated.write(to: target, atomically: true, encoding: .utf8)
             saved = value; failure = nil
-            store.showToast("Saved [container.dns] to config.toml")
+            store.showToast("Saved DNS defaults to config.toml")
         } catch {
             failure = error.localizedDescription
         }
@@ -469,79 +470,17 @@ struct SettingsView: View {
         let containerMissing = !FileManager.default.isExecutableFile(atPath: edited.wrappedValue.container)
 
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    SBFormSection(
-                        title: "General",
-                        footer: "The menu bar extra shows the engine and running containers while the window is closed. The daily release check queries GitHub; nothing installs until you choose Update."
-                    ) {
-                        HStack {
-                            Text("Show Harbor in the menu bar").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
-                            Spacer()
-                            Toggle("", isOn: $showMenuBarExtra).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        }
-                        Rectangle().fill(Color.sbDivider).frame(height: 1)
-                        HStack {
-                            Text("Notify when a job finishes in the background").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
-                            Spacer()
-                            Toggle("", isOn: $notify).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        }
-                        Rectangle().fill(Color.sbDivider).frame(height: 1)
-                        HStack {
-                            Text("Check for new Apple Container releases").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
-                            Spacer()
-                            Toggle("", isOn: $checkUpdates)
-                                .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                                .onChange(of: checkUpdates) { _, enabled in store.updateCheckChanged(enabled) }
-                        }
-                    }
-
-                    SBFormSection(
-                        title: "Apple Container CLI",
-                        footer: "Every action runs this executable directly with argv arrays, never through a shell."
-                    ) {
-                        PathField(title: "container CLI", path: edited.container)
-                        if containerMissing {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if store.isBusy(Store.installSubject) {
-                                    HStack(spacing: 8) {
-                                        ProgressView().controlSize(.small)
-                                        Text("Installing Apple Container…").font(SBFont.bodyMedium)
-                                        Spacer()
-                                        if let job = store.installJob {
-                                            Button("Show Output") { store.present(.output(job)) }
-                                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                        }
-                                    }
-                                } else if !HostInfo.isAppleSilicon {
-                                    Text("Apple Container requires Apple silicon.").font(SBFont.secondary).foregroundStyle(Color.sbWarn)
-                                } else {
-                                    Text("No container CLI found at this path. Install Apple Container or pick an existing binary:")
-                                        .font(SBFont.secondary).foregroundStyle(Color.sbInk2)
-                                    HStack(spacing: 8) {
-                                        if store.homebrew != nil {
-                                            Button("Install with Homebrew") { store.installWithHomebrew() }
-                                                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
-                                            Button("Download Official Installer") { store.installWithOfficialInstaller() }
-                                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                        } else {
-                                            Button("Download Official Installer") { store.installWithOfficialInstaller() }
-                                                .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.leading, 106)
-                        }
-                    }
+            ViewThatFits(in: .vertical) {
+                settingsBody(edited: edited, containerMissing: containerMissing)
+                ScrollView {
+                    settingsBody(edited: edited, containerMissing: containerMissing)
                 }
-                .padding(16)
             }
 
             Rectangle().fill(Color.sbDivider).frame(height: 1)
 
             HStack(spacing: 8) {
-                Button("Detect Automatically") { draft = RuntimeConfig() }
+                Button("Detect automatically") { draft = RuntimeConfig() }
                     .buttonStyle(SBButtonStyle(tone: .normal))
                 Spacer()
                 Button("Apply", action: apply)
@@ -555,6 +494,76 @@ struct SettingsView: View {
         .onDisappear(perform: apply)
     }
 
+    @ViewBuilder
+    private func settingsBody(edited: Binding<RuntimeConfig>, containerMissing: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SBFormSection(
+                title: "General",
+                footer: "The menu bar extra shows the engine and running containers while the window is closed. The daily release check queries GitHub; nothing installs until you choose Update."
+            ) {
+                HStack {
+                    Text("Show Harbor in the menu bar").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
+                    Spacer()
+                    Toggle("", isOn: $showMenuBarExtra).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+                Rectangle().fill(Color.sbHairline).frame(height: 1)
+                HStack {
+                    Text("Notify when a job finishes in the background").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
+                    Spacer()
+                    Toggle("", isOn: $notify).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+                Rectangle().fill(Color.sbHairline).frame(height: 1)
+                HStack {
+                    Text("Check for new Apple Container releases").font(SBFont.bodyMedium).foregroundStyle(Color.sbInk)
+                    Spacer()
+                    Toggle("", isOn: $checkUpdates)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        .onChange(of: checkUpdates) { _, enabled in store.updateCheckChanged(enabled) }
+                }
+            }
+
+            SBFormSection(
+                title: "Apple Container CLI",
+                footer: "Every action runs this executable directly with argv arrays, never through a shell."
+            ) {
+                PathField(title: "container CLI", path: edited.container)
+                if containerMissing {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if store.isBusy(Store.installSubject) {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("Installing Apple Container…").font(SBFont.bodyMedium)
+                                Spacer()
+                                if let job = store.installJob {
+                                    Button("Show output") { store.present(.output(job)) }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                }
+                            }
+                        } else if !HostInfo.isAppleSilicon {
+                            Text("Apple Container requires Apple silicon.").font(SBFont.secondary).foregroundStyle(Color.sbWarn)
+                        } else {
+                            Text("No container CLI found at this path. Install Apple Container or pick an existing binary:")
+                                .font(SBFont.secondary).foregroundStyle(Color.sbInk2)
+                            HStack(spacing: 8) {
+                                if store.homebrew != nil {
+                                    Button("Install with Homebrew") { store.installWithHomebrew() }
+                                        .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                                    Button("Download official installer") { store.installWithOfficialInstaller() }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                } else {
+                                    Button("Download official installer") { store.installWithOfficialInstaller() }
+                                        .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
+                                }
+                            }
+                        }
+                    }
+                    .padding(.leading, 106)
+                }
+            }
+        }
+        .padding(16)
+    }
+
     private func apply() {
         if let draft { store.applySettings(draft) }
         draft = nil
@@ -564,12 +573,14 @@ struct SettingsView: View {
 private struct PathField: View {
     let title: String
     @Binding var path: String
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         let found = FileManager.default.isExecutableFile(atPath: path)
         HStack(spacing: 8) {
             Text(title).font(SBFont.bodyMedium).foregroundStyle(Color.sbInk).frame(width: 98, alignment: .leading)
             SBFormTextField(title, text: $path, monospaced: true)
+                .focused($fieldFocused)
             Button("Choose…") { chooseExecutable() }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             HStack(spacing: 4) {
@@ -580,8 +591,10 @@ private struct PathField: View {
             }
             .padding(.horizontal, 7).frame(height: 22)
             .background(found ? Color.sbOkSoft : Color.sbWarnSoft, in: Capsule())
-            .overlay { Capsule().strokeBorder(found ? Color.sbOkLine : Color.sbWarnLine, lineWidth: 1) }
             .fixedSize()
+        }
+        .onAppear {
+            fieldFocused = false
         }
     }
 

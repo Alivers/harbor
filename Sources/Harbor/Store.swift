@@ -85,14 +85,7 @@ enum DeckHeight: String, CaseIterable, Identifiable {
 }
 
 /// Sub-tabs inside Resource mode of the bottom Workbench Deck.
-enum DeckSubTab: String, CaseIterable, Identifiable {
-    case logsExec = "Logs + Exec"
-    case overview = "Overview"
-    case stats = "Stats"
-    case files = "Files"
-    case inspect = "Inspect"
-    var id: String { rawValue }
-}
+typealias DeckSubTab = SwitchboardDeckTab
 
 /// Sub-modes inside the New utility tab of the bottom Workbench Deck.
 enum CreateSubMode: String, CaseIterable, Identifiable {
@@ -242,7 +235,7 @@ struct SlowRefreshScope: OptionSet {
     var createSubMode: CreateSubMode = .run
 
     // Inline Deck Create drafts (kept in Store so + Run on a network or Run on an image prefills smoothly)
-    var runDraftImage = "nginx:alpine"
+    var runDraftImage = ""
     var runDraftName = ""
     var runDraftHostPort = ""
     var runDraftContainerPort = ""
@@ -254,7 +247,7 @@ struct SlowRefreshScope: OptionSet {
     var runDraftMemory = "512m"
     var runDraftEnv = ""
     var pullDraftRef = ""
-    var buildDraftTag = "local/app:dev"
+    var buildDraftTag = ""
     var buildDraftContext = ""
 
     // Per-resource inline Exec console history (kept across tab switches)
@@ -574,10 +567,11 @@ struct SlowRefreshScope: OptionSet {
         }
         deckMode = .resource
         if deckHeight == .min { deckHeight = .std }
-        if let subTab {
+        let supported = target.supportedDeckTabs
+        if let subTab, supported.contains(subTab) {
             deckSubTab = subTab
         } else {
-            deckSubTab = target.hasLiveLogs ? .logsExec : .overview
+            deckSubTab = supported.first ?? .overview
         }
         if noTrace {
             traceActive = false
@@ -633,7 +627,11 @@ struct SlowRefreshScope: OptionSet {
         guard pinnedTabs.count > 1 else { return }
         pinnedTabs.removeAll { $0 == target }
         if activeTarget == target {
-            activeTarget = pinnedTabs.first ?? .engine
+            let next = pinnedTabs.first ?? .engine
+            activeTarget = next
+            if !next.supportedDeckTabs.contains(deckSubTab) {
+                deckSubTab = next.supportedDeckTabs.first ?? .overview
+            }
             if tracedTarget == target { clearTrace() }
         }
     }
@@ -1355,7 +1353,7 @@ struct SlowRefreshScope: OptionSet {
         perform("Commit \(container.name) to \(reference)", command: config.nativeCommand(arguments), subject: container.id, timeout: 3600, target: .container(container.id))
     }
     func export(_ container: ContainerRow) {
-        let panel = NSSavePanel(); panel.title = "Export \(container.name)’s Filesystem"
+        let panel = NSSavePanel(); panel.title = "Export \(container.name)’s filesystem"
         panel.nameFieldStringValue = container.name + ".tar"; panel.allowedContentTypes = [.tarArchive]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         perform("Export \(container.name)", command: config.nativeCommand(["export", "--output", url.path, container.id]), subject: container.id, timeout: 3600, target: .container(container.id))
@@ -1378,14 +1376,14 @@ struct SlowRefreshScope: OptionSet {
         perform("Push \(image.reference)", command: config.nativeCommand(["image", "push", "--progress", "plain", image.reference]), subject: "image " + image.reference, timeout: 3600, target: .image(image.reference))
     }
     func save(_ images: [ImageRow]) {
-        let panel = NSSavePanel(); panel.title = "Save Images as Archive"
+        let panel = NSSavePanel(); panel.title = "Save images as archive"
         panel.nameFieldStringValue = (images.count == 1 ? images[0].repository.split(separator: "/").last.map(String.init) ?? "image" : "images") + ".tar"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         perform("Save \(images.count == 1 ? images[0].reference : "\(images.count) images")",
                 command: config.nativeCommand(["image", "save", "--output", url.path] + images.map(\.reference)), timeout: 3600)
     }
     func loadImages() {
-        let panel = NSOpenPanel(); panel.title = "Load Image Archives"; panel.allowsMultipleSelection = true
+        let panel = NSOpenPanel(); panel.title = "Load image archives"; panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.tarArchive, .gzip, .data]
         guard panel.runModal() == .OK else { return }
         panel.urls.forEach { loadImages(from: $0) }
@@ -1558,7 +1556,7 @@ struct SlowRefreshScope: OptionSet {
         case .startEngine:
             startEngine()
         case .stopEngine:
-            confirm(title: "Stop Apple Container?", message: "All running containers stop with it.", confirmTitle: "Stop Engine", destructive: true) {
+            confirm(title: "Stop Apple Container?", message: "All running containers stop with it.", confirmTitle: "Stop engine", destructive: true) {
                 self.stopEngine()
             }
         case .openDisk:
@@ -1605,8 +1603,8 @@ struct SlowRefreshScope: OptionSet {
     // MARK: Container Files, Dropped Files, Terminal, Clipboard
 
     func download(_ path: String, from container: ContainerRow) {
-        let panel = NSOpenPanel(); panel.title = "Choose Where to Save \(URL(fileURLWithPath: path).lastPathComponent)"
-        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.prompt = "Save Here"
+        let panel = NSOpenPanel(); panel.title = "Choose where to save \(URL(fileURLWithPath: path).lastPathComponent)"
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true; panel.prompt = "Save here"
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         do {
             let arguments = try ContainerFiles.downloadArguments(container: container.id, path: path, to: folder.path)

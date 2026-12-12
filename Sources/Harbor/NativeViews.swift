@@ -92,7 +92,7 @@ struct CatalogModalView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
                         .accessibilityHidden(true)
-                    TextField("Search \(NativeOperation.all.count) commands…", text: $search)
+                    TextField("Search commands", text: $search, prompt: Text("Search \(NativeOperation.all.count) commands…").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain)
                         .font(SBFont.body)
                         .foregroundStyle(Color.sbInk)
@@ -111,7 +111,7 @@ struct CatalogModalView: View {
                     Text("container")
                         .font(SBFont.monoMedium)
                         .foregroundStyle(Color.sbInk2)
-                    TextField("custom args (e.g. system status)", text: $custom)
+                    TextField("Custom arguments", text: $custom, prompt: Text("custom args (e.g. system status)").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain)
                         .font(SBFont.mono)
                         .foregroundStyle(Color.sbInk)
@@ -154,7 +154,7 @@ struct CatalogModalView: View {
     private func openCustom() {
         let text = custom.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
-        store.present(.operation(NativeRequest(NativeOperation("Custom", "Custom Command", "", text))))
+        store.present(.operation(NativeRequest(NativeOperation("Custom", "Custom command", "", text))))
     }
 }
 

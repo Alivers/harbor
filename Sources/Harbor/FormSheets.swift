@@ -46,7 +46,7 @@ struct PullImageSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                SBFormSection(title: "Image Reference", footer: "Pulls in the background using macOS Keychain credentials; track progress in Changes.") {
+                SBFormSection(title: "Image reference", footer: "Pulls in the background using macOS Keychain credentials; track progress in Changes.") {
                     SBFormRow("Reference", labelWidth: 88) {
                         SBFormTextField("nginx:alpine or registry.example.com/team/app:tag", text: $reference, monospaced: true)
                             .onSubmit(pull)
@@ -120,11 +120,11 @@ struct BuildImageSheet: View {
                     }
 
                     SBFormSection(title: "Tags") {
-                        EntryListEditor(entries: $tags, placeholder: "local/app:dev", addTitle: "Add Tag")
+                        EntryListEditor(entries: $tags, placeholder: "local/app:dev", addTitle: "Add tag")
                     }
 
-                    SBFormSection(title: "Build Arguments") {
-                        EntryListEditor(entries: $buildArgs, placeholder: "KEY=value", addTitle: "Add Build Argument")
+                    SBFormSection(title: "Build arguments") {
+                        EntryListEditor(entries: $buildArgs, placeholder: "KEY=value", addTitle: "Add build argument")
                     }
 
                     SBFormSection(title: "Options") {
@@ -164,7 +164,7 @@ struct BuildImageSheet: View {
 
     private func choose(folder: Bool) {
         let panel = NSOpenPanel()
-        panel.title = folder ? "Choose the Build Context" : "Choose a Dockerfile"
+        panel.title = folder ? "Choose the build context" : "Choose a Dockerfile"
         panel.canChooseDirectories = folder; panel.canChooseFiles = !folder
         if !options.context.isEmpty { panel.directoryURL = URL(fileURLWithPath: options.context) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -226,7 +226,7 @@ struct CommitContainerSheet: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 SBFormSection(
-                    title: "Commit Snapshot",
+                    title: "Commit snapshot",
                     footer: (container.running ? "The container keeps running while a filesystem snapshot is taken. " : "")
                         + "Volumes and mounted folders are not included in the committed image."
                 ) {
@@ -283,7 +283,7 @@ struct CreateClusterSheet: View {
                     }
 
                     SBFormSection(
-                        title: options.workerGroups.isEmpty ? "Node" : "Control Plane",
+                        title: options.workerGroups.isEmpty ? "Node" : "Control plane",
                         footer: "Default gets a quarter of this Mac's cores and memory (at least 2 CPUs and 2 GB)."
                     ) {
                         SBFormRow("CPUs") {
@@ -308,21 +308,21 @@ struct CreateClusterSheet: View {
                                     .accessibilityLabel("Remove worker group")
                             }
                         }
-                        Button(options.workerGroups.isEmpty ? "+ Add Workers" : "+ Add Worker Group") {
+                        Button(options.workerGroups.isEmpty ? "+ Add workers" : "+ Add worker group") {
                             options.workerGroups.append(.init())
                         }
                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                     }
 
                     SBFormSection(
-                        title: "Pod Network",
+                        title: "Pod network",
                         footer: options.network == .none ? "Nodes stay Not Ready until you apply a network plugin with kubectl apply." : nil
                     ) {
                         SBFormRow("Plugin") {
                             Picker("Plugin", selection: $options.network) {
                                 Text("Bundled (kindnet)").tag(ClusterOptions.Network.bundled)
                                 Text("None").tag(ClusterOptions.Network.none)
-                                Text("From a Manifest File").tag(ClusterOptions.Network.manifest)
+                                Text("From a manifest file").tag(ClusterOptions.Network.manifest)
                             }
                             .labelsHidden()
                             Spacer()
@@ -372,7 +372,7 @@ struct CreateClusterSheet: View {
     }
 
     private func chooseManifest() {
-        let panel = NSOpenPanel(); panel.title = "Choose a CNI Manifest"
+        let panel = NSOpenPanel(); panel.title = "Choose a CNI manifest"
         panel.canChooseDirectories = false; panel.allowedContentTypes = [.yaml, .json]
         if panel.runModal() == .OK, let url = panel.url { options.manifest = url.path }
     }
@@ -401,7 +401,7 @@ struct CreateNetworkSheet: View {
                         }
                     }
                     SBFormSection(title: "Labels") {
-                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add Label")
+                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add label")
                     }
                 }
                 .padding(16)
@@ -431,7 +431,7 @@ struct CreateVolumeSheet: View {
                         SBFormRow("Size") { SBFormTextField("Default, or e.g. 10g", text: $options.size, monospaced: true) }
                     }
                     SBFormSection(title: "Labels") {
-                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add Label")
+                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add label")
                     }
                 }
                 .padding(16)

@@ -81,14 +81,14 @@ struct RunContainerSheet: View {
                         }
                     }
 
-                    SBFormSection(title: "Published Ports", footer: "Host port, then container port. Prefix 127.0.0.1: to keep it bound to this Mac.") {
-                        EntryListEditor(entries: $ports, placeholder: "127.0.0.1:8080:80", addTitle: "Add Port")
+                    SBFormSection(title: "Published ports", footer: "Host port, then container port. Prefix 127.0.0.1: to keep it bound to this Mac.") {
+                        EntryListEditor(entries: $ports, placeholder: "127.0.0.1:8080:80", addTitle: "Add port")
                     }
 
-                    SBFormSection(title: "Volumes & Mounts", footer: "Change the path after the colon to where the data belongs inside the container.") {
-                        EntryListEditor(entries: $volumes, placeholder: "/host/path:/container/path or name:/path", addTitle: "Add Volume")
+                    SBFormSection(title: "Volumes & mounts", footer: "Change the path after the colon to where the data belongs inside the container.") {
+                        EntryListEditor(entries: $volumes, placeholder: "/host/path:/container/path or name:/path", addTitle: "Add volume")
                         HStack(spacing: 8) {
-                            Button("Mount Folder…", action: chooseFolder)
+                            Button("Mount folder…", action: chooseFolder)
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                             if !namedVolumes.isEmpty {
                                 Menu {
@@ -96,7 +96,7 @@ struct RunContainerSheet: View {
                                         Button(name) { volumes.append(Entry(text: name + ":/data")) }
                                     }
                                 } label: {
-                                    Text("Use Named Volume ▾")
+                                    Text("Use named volume ▾")
                                 }
                                 .menuStyle(.button)
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
@@ -107,14 +107,14 @@ struct RunContainerSheet: View {
                     }
 
                     SBFormSection(title: "Environment", footer: "Values are passed literally; nothing is evaluated by a shell.") {
-                        EntryListEditor(entries: $environment, placeholder: "KEY=value", addTitle: "Add Variable")
+                        EntryListEditor(entries: $environment, placeholder: "KEY=value", addTitle: "Add variable")
                     }
 
-                    SBFormSection(title: "DNS Aliases", footer: "Extra names on \(options.network.isEmpty ? "the default network" : options.network), such as api.test or .gateway.test.") {
-                        EntryListEditor(entries: $aliases, placeholder: "api.test or .gateway.test", addTitle: "Add Alias")
+                    SBFormSection(title: "DNS aliases", footer: "Extra names on \(options.network.isEmpty ? "the default network" : options.network), such as api.test or .gateway.test.") {
+                        EntryListEditor(entries: $aliases, placeholder: "api.test or .gateway.test", addTitle: "Add alias")
                     }
 
-                    SBFormSection(title: "Resources & Behavior") {
+                    SBFormSection(title: "Resources & behavior") {
                         SBFormRow("CPUs") {
                             Stepper("\(options.cpus)", value: $options.cpus, in: 1...max(cores, 1))
                             Spacer()
@@ -151,8 +151,8 @@ struct RunContainerSheet: View {
                         SBFormRow("User") { SBFormTextField("Image default, e.g. 1000:1000", text: $options.user, monospaced: true) }
                     }
 
-                    SBFormSection(title: "Labels & Extra Arguments", footer: "Any other container run option. Quotes group words; there is no shell expansion.") {
-                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add Label")
+                    SBFormSection(title: "Labels & extra arguments", footer: "Any other container run option. Quotes group words; there is no shell expansion.") {
+                        EntryListEditor(entries: $labels, placeholder: "key=value", addTitle: "Add label")
                         Rectangle().fill(Color.sbDivider).frame(height: 1)
                         SBFormRow("Extra flags") { SBFormTextField("--dns 1.1.1.1", text: $options.extraOptions, monospaced: true) }
                     }
@@ -174,7 +174,7 @@ struct RunContainerSheet: View {
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel(); panel.title = "Choose a Folder to Mount"
+        let panel = NSOpenPanel(); panel.title = "Choose a folder to mount"
         panel.canChooseDirectories = true; panel.canChooseFiles = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         volumes.append(Entry(text: url.path + ":/mnt/" + url.lastPathComponent))

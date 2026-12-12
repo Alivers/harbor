@@ -2,10 +2,19 @@ import SwiftUI
 import AppKit
 import HarborCore
 
+/// Reports the leading X coordinate of the host segmented bar in the window coordinate space.
+struct HostBarOriginXKey: PreferenceKey {
+    static var defaultValue: CGFloat = 126
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Top-level Switchboard shell: Header + conditional Fault Strip + 3 collapsible columns (with non-overlapping toast) +
 /// conditional Signal Trace bar + docked bottom Workbench Deck + popovers, modals, and confirmations.
 struct RootView: View {
     @Environment(Store.self) private var store
+    @ViewState<CGFloat> private var hostBarOriginX: CGFloat = 126
 
     private var commandDropdownVisible: Bool {
         guard !store.commandDropdownDismissed else { return false }
@@ -55,9 +64,10 @@ struct RootView: View {
                 }
 
                 if !modalPresented && store.hostPopoverOpen {
+                    let hostLeading = min(max(12, hostBarOriginX), max(12, geo.size.width - 392 - 12))
                     HostFabricPopover()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(.leading, 96)
+                        .padding(.leading, hostLeading)
                         .padding(.top, 42)
                         .transition(.opacity)
                         .zIndex(25)
@@ -95,6 +105,8 @@ struct RootView: View {
                         .zIndex(45)
                 }
             }
+            .coordinateSpace(name: "switchboardWindow")
+            .onPreferenceChange(HostBarOriginXKey.self) { hostBarOriginX = $0 }
         }
         .foregroundStyle(Color.sbInk)
         .background(Color.sbCanvas)
@@ -177,16 +189,36 @@ private struct SwitchboardModalOverlay: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .onAppear {
-                Task { @MainActor in closeButtonFocused = true }
+                focusModalChrome()
             }
             .onChange(of: route.id) { _, _ in
-                Task { @MainActor in closeButtonFocused = true }
+                focusModalChrome()
             }
             .onChange(of: obscuredByConfirmation) { wasObscured, nowObscured in
                 if wasObscured && !nowObscured {
-                    Task { @MainActor in closeButtonFocused = true }
+                    focusModalChrome()
                 }
             }
+        }
+    }
+
+    private func focusModalChrome() {
+        Task { @MainActor in
+            closeButtonFocused = true
+            if case .settings = route {
+                clearFieldEditorSelection()
+                try? await Task.sleep(for: .milliseconds(50))
+                if case .settings = store.sheet, store.confirmation == nil {
+                    clearFieldEditorSelection()
+                }
+            }
+        }
+    }
+
+    private func clearFieldEditorSelection() {
+        guard let window = NSApp.keyWindow else { return }
+        if window.firstResponder is NSTextView {
+            window.makeFirstResponder(window.contentView)
         }
     }
 
@@ -208,19 +240,19 @@ private struct SwitchboardModalOverlay: View {
 private extension SheetRoute {
     var title: String {
         switch self {
-        case .run: "Run Container"
-        case .pull: "Pull Image"
+        case .run: "Run container"
+        case .pull: "Pull image"
         case .operation(let req): req.operation.title
         case .output(let job): job.title
-        case .build: "Build Image"
-        case .tag: "Tag Image"
-        case .createNetwork: "Create Network"
-        case .createVolume: "Create Volume"
-        case .commit: "Commit to Image"
-        case .createCluster: "Create Kubernetes Cluster"
+        case .build: "Build image"
+        case .tag: "Tag image"
+        case .createNetwork: "Create network"
+        case .createVolume: "Create volume"
+        case .commit: "Commit to image"
+        case .createCluster: "Create Kubernetes cluster"
         case .settings: "Settings"
-        case .catalog: "All Native Commands"
-        case .engine: "Apple Container Engine"
+        case .catalog: "All native commands"
+        case .engine: "Apple Container engine"
         }
     }
     var subtitle: String? {
@@ -236,7 +268,7 @@ private extension SheetRoute {
         case .createCluster: "container cluster create"
         case .settings: "Menu bar, notifications, update check, and CLI path"
         case .catalog: "\(NativeOperation.all.count) verified Apple Container CLI operations"
-        case .engine: "Runtime lifecycle, updates, [container.dns], and system operations"
+        case .engine: "Engine, updates, DNS defaults and system commands"
         case .output: nil
         }
     }
