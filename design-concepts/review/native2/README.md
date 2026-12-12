@@ -55,6 +55,5 @@ All fixed: 1 to 6 by the calmer pass (64e1022), the rest in 041da6d to 70622e3.
 | 27 | A traced row's DNS alias truncates | Metadata has priority; the trace tag moves right |
 | 28 | Dashed outlines of unused rows are wider than other rows | Same edges as the other rows |
 | 29 | The deck's "Trace" reads like a label | A button with an icon; "Tracing" when active |
-
 | 30 | A traced row's relation tag truncates ("used by web-…") | The tag never truncates; the metadata gives way (022ae55) |
 | 31 | Engine sheet tiles use Title Case catalog names | Catalog titles are in sentence case (022ae55) |
