@@ -812,10 +812,6 @@ private struct ClusterCardView: View {
         let vis = store.visualState(for: id, faulted: false, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
         let stateColor: Color = cluster.state == .running ? .sbOk : (degraded ? .sbWarn : .sbInk2)
         let clusterTraced = vis.highlight == .tracedOrigin || vis.highlight == .traced
-        let headerMetaParts = [
-            cluster.kubernetesVersion.isEmpty ? nil : cluster.kubernetesVersion,
-            cluster.sharedImageStore ? "shared store" : nil
-        ].compactMap { $0 }
 
         VStack(alignment: .leading, spacing: 4) {
             // Cluster header block (no outer card box; degraded summary stays here)
@@ -830,6 +826,12 @@ private struct ClusterCardView: View {
                                 .font(SBFont.nameBold)
                                 .foregroundStyle(Color.sbInk)
                                 .lineLimit(1)
+                            if !cluster.kubernetesVersion.isEmpty {
+                                Text(cluster.kubernetesVersion)
+                                    .font(SBFont.monoSmall)
+                                    .foregroundStyle(Color.sbInk2)
+                                    .lineLimit(1)
+                            }
                             Spacer(minLength: 4)
                         }
                         .contentShape(.rect)
@@ -859,12 +861,11 @@ private struct ClusterCardView: View {
                         .foregroundStyle(stateColor)
                         .lineLimit(1)
                         .fixedSize()
-                    if !headerMetaParts.isEmpty {
-                        Text(" · " + headerMetaParts.joined(separator: " · "))
+                    if cluster.sharedImageStore {
+                        Text(" · shared store")
                             .font(SBFont.monoSmall)
                             .foregroundStyle(Color.sbInk2)
                             .lineLimit(1)
-                            .truncationMode(.tail)
                     }
                     Spacer(minLength: 0)
                 }
