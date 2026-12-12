@@ -3,7 +3,7 @@
 All screenshots use the built-in sample data (`HARBOR_SNAPSHOT_SAMPLE=1`). None show real machine state.
 
 - `before/` is PR #4 at ff79a7e.
-- `after/` is PR #4 at 70622e3: the calmer pass (64e1022) plus the small-problem fixes.
+- `after/` is PR #4 at 022ae55: the calmer pass (64e1022) plus the small-problem fixes.
 
 File names are `state-appearance-size.jpg`, downscaled to 1600 px wide. `after/` adds `legend-popover` and `util-new-run-empty`; `util-new-run` there has values filled in so the command preview can be checked against the fields.
 
@@ -56,7 +56,5 @@ All fixed: 1 to 6 by the calmer pass (64e1022), the rest in 041da6d to 70622e3.
 | 28 | Dashed outlines of unused rows are wider than other rows | Same edges as the other rows |
 | 29 | The deck's "Trace" reads like a label | A button with an icon; "Tracing" when active |
 
-### Still visible in the after set
-
-- In a traced row, the right-hand trace tag itself can truncate ("used by web-…").
-- The engine sheet's system operation tiles use the command catalog's Title Case names ("Start Engine", "Disk Usage").
+| 30 | A traced row's relation tag truncates ("used by web-…") | The tag never truncates; the metadata gives way (022ae55) |
+| 31 | Engine sheet tiles use Title Case catalog names | Catalog titles are in sentence case (022ae55) |
