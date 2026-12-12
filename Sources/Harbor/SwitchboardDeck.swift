@@ -170,9 +170,7 @@ private struct ResourceDeckContent: View {
     @ViewState<Bool> private var confirmRemove = false
 
     private var availableSubTabs: [DeckSubTab] {
-        store.activeTarget.hasLiveLogs
-            ? DeckSubTab.allCases
-            : [.overview, .stats, .files, .inspect]
+        store.activeTarget.supportedDeckTabs
     }
 
     private var effectiveSubTab: DeckSubTab {
@@ -264,13 +262,18 @@ private struct ResourceDeckContent: View {
                 Button {
                     store.clearTrace()
                 } label: {
-                    Text("Tracing")
-                        .font(SBFont.buttonCompact)
-                        .foregroundStyle(Color.sbAccent)
-                        .padding(.horizontal, 7)
-                        .frame(height: 22)
-                        .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .contentShape(.rect)
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text("Tracing")
+                    }
+                    .font(SBFont.buttonCompact)
+                    .foregroundStyle(Color.sbAccent)
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
@@ -278,10 +281,17 @@ private struct ResourceDeckContent: View {
                 .accessibilityLabel("Clear trace")
                 .accessibilityIdentifier("deck.traceButton")
             } else {
-                Button("Trace") {
+                Button {
                     store.traceActiveResource()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .accessibilityHidden(true)
+                        Text("Trace")
+                    }
                 }
-                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                 .fixedSize()
                 .help("Trace \(targetName) connections across columns")
                 .accessibilityLabel("Trace \(targetName)")
@@ -423,12 +433,13 @@ private struct ResourceDeckContent: View {
                 Button("Edit defaults") { store.present(.engine) }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             case .registry(let host):
+                let activeHost = host.isEmpty ? (store.registries.first?.hostname ?? "") : host
+                let hasSavedLogin = !activeHost.isEmpty && store.registries.contains(where: { $0.hostname == activeHost })
                 if let op = NativeOperation.named("registry login") {
-                    Button("Log in") { store.present(.operation(NativeRequest(op))) }
+                    Button(hasSavedLogin ? "Add registry…" : "Log in") { store.present(.operation(NativeRequest(op))) }
                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                 }
-                let activeHost = host.isEmpty ? (store.registries.first?.hostname ?? "") : host
-                if !activeHost.isEmpty, store.registries.contains(where: { $0.hostname == activeHost }) {
+                if hasSavedLogin {
                     let busy = store.isBusy("registry " + activeHost)
                     Button(busy ? "Logging out…" : "Log out") {
                         store.confirmLogoutRegistry(activeHost)
@@ -553,16 +564,33 @@ private struct DeckLogsAndExecSplit: View {
     @ViewState<String> private var execDraft = ""
     @ViewState<Bool> private var execBusy = false
 
-    private struct LogKey: Hashable { let id: SwitchboardResourceID; let follow: Bool; let reload: Int }
-
-    private var canExec: Bool {
-        switch target {
-        case .container(let id): return store.containers.first { $0.id == id }?.running == true
-        case .clusterNode(let clu, let node): return store.clusters.first { $0.name == clu }?.nodes.first { $0.name == node }?.running == true
-        case .machine(let name): return store.machines.first { $0.name == name }?.running == true
-        default: return false
-        }
+    private struct LogKey: Hashable {
+        let id: SwitchboardResourceID
+        let follow: Bool
+        let reload: Int
+        let engineRunning: Bool
     }
+
+    private var execStatus: SwitchboardExecStatus {
+        let ctrRunning: Bool = if case .container(let id) = target {
+            store.containers.first { $0.id == id }?.running == true
+        } else { false }
+        let nodeRunning: Bool = if case .clusterNode(let clu, let node) = target {
+            store.clusters.first { $0.name == clu }?.nodes.first { $0.name == node }?.running == true
+        } else { false }
+        let vmRunning: Bool = if case .machine(let name) = target {
+            store.machines.first { $0.name == name }?.running == true
+        } else { false }
+        return SwitchboardExecStatus.evaluate(
+            target: target,
+            engineRunning: store.engine.isRunning,
+            containerRunning: ctrRunning,
+            nodeRunning: nodeRunning,
+            machineRunning: vmRunning
+        )
+    }
+
+    private var canExec: Bool { execStatus.available }
 
     private var logCommandArgs: [String]? {
         switch target {
@@ -624,7 +652,11 @@ private struct DeckLogsAndExecSplit: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 4)
-                        TextField("Filter logs…", text: $logFilter)
+                        TextField(
+                            "Filter logs",
+                            text: $logFilter,
+                            prompt: Text("Filter logs…").foregroundStyle(Color.sbPlaceholder)
+                        )
                             .textFieldStyle(.plain)
                             .font(SBFont.monoSmall)
                             .foregroundStyle(Color.sbInk)
@@ -636,16 +668,19 @@ private struct DeckLogsAndExecSplit: View {
                         Button(followLogs ? "FOLLOW" : "TAIL") { followLogs.toggle() }
                             .buttonStyle(SBButtonStyle(tone: followLogs ? .primary : .normal, compact: true))
                             .help("Toggle streaming follow (--follow)")
+                            .disabled(!store.engine.isRunning)
                         Button { reloadToken += 1 } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11)) }
                             .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                             .help("Reload logs")
                             .accessibilityLabel("Reload logs")
+                            .disabled(!store.engine.isRunning)
                         Button { store.copy(filteredLogText); store.showToast("Copied logs") } label: {
                             Image(systemName: "doc.on.doc").font(.system(size: 11))
                         }
                         .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                         .help("Copy logs")
                         .accessibilityLabel("Copy logs")
+                        .disabled(filteredLogText.isEmpty)
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -659,7 +694,11 @@ private struct DeckLogsAndExecSplit: View {
                         showLineChrome: true
                     )
                     .overlay {
-                        if filteredLogText.isEmpty {
+                        if !store.engine.isRunning {
+                            Text("Engine is stopped — start Apple Container to stream logs.")
+                                .font(SBFont.mono)
+                                .foregroundStyle(Color.sbInk2)
+                        } else if filteredLogText.isEmpty {
                             Text("No log output for \(store.displayName(for: target)).")
                                 .font(SBFont.mono)
                                 .foregroundStyle(Color.sbInk2)
@@ -707,17 +746,50 @@ private struct DeckLogsAndExecSplit: View {
                     .background(Color.sbCanvas)
                     .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            let entries = store.execHistory[target] ?? []
-                            if entries.isEmpty {
-                                Text(canExec
-                                     ? "Run a command below (argv-safe, no shell eval) or pick a quick probe above. Use Terminal ↗ for an interactive TTY."
-                                     : "Start this resource to run commands or open an interactive shell.")
-                                    .font(SBFont.mono)
-                                    .foregroundStyle(Color.sbInk2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
+                    if canExec {
+                        HStack(spacing: 7) {
+                            Text("harbor ›")
+                                .font(SBFont.monoMedium)
+                                .foregroundStyle(Color.sbAccent)
+                            TextField(
+                                "Command",
+                                text: $execDraft,
+                                prompt: Text("ps, env, uptime, df -h, ls…").foregroundStyle(Color.sbPlaceholder)
+                            )
+                                .textFieldStyle(.plain)
+                                .font(SBFont.mono)
+                                .foregroundStyle(Color.sbInk)
+                                .disabled(execBusy)
+                                .onSubmit { runExec(execDraft) }
+                            if execBusy {
+                                ProgressView().controlSize(.mini)
+                            }
+                            Button("Run ↵") { runExec(execDraft) }
+                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .disabled(execBusy || execDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 31)
+                        .background(Color.sbSurface)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
+                    }
+
+                    let entries = Array((store.execHistory[target] ?? []).suffix(6))
+                    if entries.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(canExec
+                                 ? "Run a command above (argv-safe, no shell eval) or pick a quick probe. Use Terminal ↗ for an interactive TTY."
+                                 : execStatus.unavailableMessage)
+                                .font(SBFont.secondary)
+                                .foregroundStyle(Color.sbInk2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 7) {
                                 ForEach(entries) { entry in
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack(spacing: 6) {
@@ -743,40 +815,16 @@ private struct DeckLogsAndExecSplit: View {
                                     }
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                    }
-
-                    if canExec {
-                        HStack(spacing: 7) {
-                            Text("harbor ›")
-                                .font(SBFont.monoMedium)
-                                .foregroundStyle(Color.sbAccent)
-                            TextField("ps, env, uptime, df -h, ls…", text: $execDraft)
-                                .textFieldStyle(.plain)
-                                .font(SBFont.mono)
-                                .foregroundStyle(Color.sbInk)
-                                .disabled(execBusy)
-                                .onSubmit { runExec(execDraft) }
-                            if execBusy {
-                                ProgressView().controlSize(.mini)
-                            }
-                            Button("Run ↵") { runExec(execDraft) }
-                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                .disabled(execBusy || execDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 33)
-                        .background(Color.sbSurface)
-                        .overlay(alignment: .top) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
                     }
                 }
                 .frame(width: rightW)
                 .background(Color.sbCanvas)
             }
         }
-        .task(id: LogKey(id: target, follow: followLogs, reload: reloadToken)) {
+        .task(id: LogKey(id: target, follow: followLogs, reload: reloadToken, engineRunning: store.engine.isRunning)) {
             await loadLogs()
         }
     }
@@ -807,11 +855,12 @@ private struct DeckLogsAndExecSplit: View {
     private static let kept = 1_000_000
     private func loadLogs() async {
         logText = ""; logSource = UUID()
+        guard store.engine.isRunning else { return }
         if SnapshotMode.isSampleMode {
             logText = SnapshotSampleData.logs(for: target)
             return
         }
-        guard store.engine.isRunning, let args = logCommandArgs else { return }
+        guard let args = logCommandArgs else { return }
         let (chunks, sink) = AsyncStream.makeStream(of: String.self)
         let reader = Task {
             for await chunk in chunks {
@@ -853,9 +902,12 @@ private struct DeckOverviewPane: View {
         ScrollView {
             HStack(alignment: .top, spacing: 16) {
                 // Column 1: Runtime details
-                VStack(alignment: .leading, spacing: 4) {
-                    SBSectionHeader("Runtime details")
-                        .padding(.bottom, 2)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        SBSectionHeader("Runtime details")
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 22)
                     ForEach(leftRows(for: target), id: \.0) { row in
                         overviewKVRow(key: row.0, value: row.1, valueColor: row.2)
                     }
@@ -863,7 +915,7 @@ private struct DeckOverviewPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 // Column 2: Limits & Environment (masked with Show/Hide toggle) or resource-specific list
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         SBSectionHeader(middleTitle(for: target))
                         Spacer()
@@ -874,7 +926,7 @@ private struct DeckOverviewPane: View {
                             .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                         }
                     }
-                    .padding(.bottom, 2)
+                    .frame(height: 22)
 
                     if target == .unusedImages {
                         ForEach(store.imageCatalog.unused) { img in
@@ -924,8 +976,12 @@ private struct DeckOverviewPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 // Column 3: Connected on Switchboard + extra actions
-                VStack(alignment: .leading, spacing: 8) {
-                    SBSectionHeader("Connected on Switchboard")
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        SBSectionHeader("Connected on Switchboard")
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 22)
 
                     if trace.links.isEmpty {
                         Text("No direct links detected.")
@@ -934,13 +990,19 @@ private struct DeckOverviewPane: View {
                     } else {
                         FlowWrap(spacing: 5) {
                             ForEach(trace.links) { link in
+                                let parts = link.readableParts
                                 SBPillButton(active: false) {
                                     store.focus(link.id, forceTrace: true)
                                 } label: {
                                     HStack(spacing: 4) {
                                         SBIcon(kind: store.iconKind(for: link.id), size: 11, color: .sbInk2)
-                                        Text(link.name).font(SBFont.monoSmall).foregroundStyle(Color.sbInk)
-                                        Text(link.relation).font(SBFont.secondary).foregroundStyle(Color.sbInk2)
+                                        if !parts.prefix.isEmpty {
+                                            Text(parts.prefix).font(SBFont.secondary).foregroundStyle(Color.sbInk2)
+                                        }
+                                        Text(parts.target).font(SBFont.monoSmall).foregroundStyle(Color.sbInk)
+                                        if !parts.suffix.isEmpty {
+                                            Text(parts.suffix).font(SBFont.secondary).foregroundStyle(Color.sbInk2)
+                                        }
                                     }
                                 }
                             }
@@ -982,10 +1044,10 @@ private struct DeckOverviewPane: View {
 
     private func middleTitle(for target: SwitchboardResourceID) -> String {
         switch target {
-        case .container: "LIMITS & ENVIRONMENT"
-        case .volume: "MOUNTS & DRIVER"
-        case .unusedImages: "UNREFERENCED IMAGES"
-        default: "CONFIGURATION"
+        case .container: "Limits & environment"
+        case .volume: "Mounts & driver"
+        case .unusedImages: "Unreferenced images"
+        default: "Configuration"
         }
     }
 
@@ -1143,9 +1205,8 @@ private struct DeckStatsPane: View {
             ContainerStatsView(container: c)
                 .padding(.horizontal, 12).padding(.vertical, 8)
         } else if case .clusterNode(let cluName, let nodeName) = target,
-                  let node = store.clusters.first(where: { $0.name == cluName })?.nodes.first(where: { $0.name == nodeName }),
-                  node.running {
-            ContainerStatsView(id: node.name, name: node.name, running: node.running)
+                  let node = store.clusters.first(where: { $0.name == cluName })?.nodes.first(where: { $0.name == nodeName }) {
+            ContainerStatsView(id: node.name, name: node.name, running: node.running, isClusterNode: true)
                 .padding(.horizontal, 12).padding(.vertical, 8)
         } else {
             ScrollView {
@@ -1240,7 +1301,7 @@ private struct DeckFilesPane: View {
                     switch target {
                     case .engine, .dns:
                         let cfg = ContainerDNSDefaults.configFile()
-                        fileRow(path: cfg.path, detail: "[container.dns] defaults", actionLabel: "Reveal") {
+                        fileRow(path: cfg.path, detail: "DNS defaults (container.dns)", actionLabel: "Reveal") {
                             store.reveal(cfg.path)
                         }
                         if let root = store.systemStatus?.appRoot, !root.isEmpty {
@@ -1337,7 +1398,7 @@ private struct DeckInspectPane: View {
                 if isContainer {
                     HStack(spacing: 2) {
                         SBSegmentButton(label: "Raw JSON", active: !agentBundle) { agentBundle = false }
-                        SBSegmentButton(label: "Agent Context", active: agentBundle) { agentBundle = true }
+                        SBSegmentButton(label: "Agent context", active: agentBundle) { agentBundle = true }
                     }
                     .sbSegmentedTrack()
                 }
@@ -1449,9 +1510,7 @@ private struct ChangesDeckContent: View {
                             if let firstEarlierIdx, idx == firstEarlierIdx {
                                 HStack(spacing: 10) {
                                     Rectangle().fill(Color.sbAccentLine).frame(height: 1)
-                                    Text("EARLIER · BEFORE LAST VISIT (\(store.lastVisitTimeLabel))")
-                                        .font(SBFont.monoSmallMedium)
-                                        .foregroundStyle(Color.sbAccent)
+                                    SBSectionHeader("Earlier · before last visit (\(store.lastVisitTimeLabel))", color: .sbAccent)
                                         .fixedSize()
                                     Rectangle().fill(Color.sbAccentLine).frame(height: 1)
                                 }
@@ -1695,6 +1754,7 @@ private struct DiskDeckContent: View {
                 .font(SBFont.secondary)
                 .foregroundStyle(Color.sbInk2)
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
             Text("$ " + cmd)
                 .font(SBFont.monoSmall)
                 .foregroundStyle(Color.sbInk2)
@@ -1703,7 +1763,6 @@ private struct DiskDeckContent: View {
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            Spacer(minLength: 0)
             HStack {
                 Spacer()
                 Button(buttonLabel, action: action)
@@ -1712,6 +1771,7 @@ private struct DiskDeckContent: View {
             }
         }
         .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.sbSurface, in: shape)
         .overlay {
             shape.strokeBorder(
@@ -1728,98 +1788,49 @@ private struct CreateDeckContent: View {
     @Environment(Store.self) private var store
     @FocusState private var containerPortFocused: Bool
 
-    private var portDraftPair: (host: String, container: String) {
-        (
-            store.runDraftHostPort.trimmingCharacters(in: .whitespaces),
-            store.runDraftContainerPort.trimmingCharacters(in: .whitespaces)
+    private var runDraft: SwitchboardRunDraft {
+        SwitchboardRunDraft(
+            image: store.runDraftImage,
+            name: store.runDraftName,
+            hostPort: store.runDraftHostPort,
+            containerPort: store.runDraftContainerPort,
+            network: store.runDraftNetwork,
+            volume: store.runDraftVolume,
+            cpus: store.runDraftCPUs,
+            memory: store.runDraftMemory,
+            env: store.runDraftEnv
         )
     }
 
-    private var runOptions: RunOptions {
-        var opts = RunOptions(image: store.runDraftImage)
-        opts.name = store.runDraftName.trimmingCharacters(in: .whitespaces)
-        opts.network = store.runDraftNetwork == "default" ? "" : store.runDraftNetwork
-        let (hostPort, containerPort) = portDraftPair
-        if !hostPort.isEmpty && !containerPort.isEmpty {
-            opts.ports = ["\(hostPort):\(containerPort)"]
-        } else if !hostPort.isEmpty {
-            opts.ports = ["\(hostPort):"]
-        } else if !containerPort.isEmpty {
-            opts.ports = [":\(containerPort)"]
-        }
-        let vol = store.runDraftVolume.trimmingCharacters(in: .whitespaces)
-        if !vol.isEmpty { opts.volumes = [vol] }
-        if let cpus = Int(store.runDraftCPUs.trimmingCharacters(in: .whitespaces)), cpus > 0 { opts.cpus = cpus }
-        let mem = store.runDraftMemory.trimmingCharacters(in: .whitespaces)
-        if !mem.isEmpty { opts.memory = mem }
-        let envs = store.runDraftEnv
-            .split(whereSeparator: { $0 == "," || $0.isNewline })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        opts.environment = envs
-        return opts
-    }
-
-    private var buildOptions: BuildOptions {
-        var opts = BuildOptions(context: (store.buildDraftContext as NSString).expandingTildeInPath)
-        let tag = store.buildDraftTag.trimmingCharacters(in: .whitespaces)
-        if !tag.isEmpty { opts.tags = [tag] }
-        return opts
+    private var buildDraft: SwitchboardBuildDraft {
+        SwitchboardBuildDraft(
+            tag: store.buildDraftTag,
+            context: store.buildDraftContext
+        )
     }
 
     private var validationProblem: String? {
         guard store.engine.isRunning else { return "Start the Apple Container engine first." }
         switch store.createSubMode {
         case .run:
-            let (hostPort, containerPort) = portDraftPair
-            if !hostPort.isEmpty && containerPort.isEmpty {
-                return "Enter the container port for host :\(hostPort)."
-            }
-            if hostPort.isEmpty && !containerPort.isEmpty {
-                return "Enter the host port for container :\(containerPort)."
-            }
-            let cpusRaw = store.runDraftCPUs.trimmingCharacters(in: .whitespaces)
-            if !cpusRaw.isEmpty, (Int(cpusRaw) ?? 0) <= 0 {
-                return "CPUs must be a positive whole number."
-            }
-            return runOptions.problem
+            return runDraft.problem
         case .pull:
             let ref = store.pullDraftRef.trimmingCharacters(in: .whitespacesAndNewlines)
             return ImageReference.isValid(ref) ? nil : "Enter an OCI image reference, e.g. alpine:3.21."
-        case .build: return buildOptions.problem
+        case .build:
+            return buildDraft.buildOptions().problem
         }
     }
 
-    private var cliPreview: String {
+    private var cliPreviewTokens: [String] {
         switch store.createSubMode {
         case .run:
-            if let args = try? runOptions.arguments() {
-                return "container " + args.map(Command.quote).joined(separator: " ")
-            }
-            var parts = ["container", "run", "--detach"]
-            if !store.runDraftName.isEmpty { parts += ["--name", Command.quote(store.runDraftName)] }
-            parts += ["--network", Command.quote(store.runDraftNetwork)]
-            let (hostPort, containerPort) = portDraftPair
-            if !hostPort.isEmpty || !containerPort.isEmpty {
-                let h = hostPort.isEmpty ? "<host>" : hostPort
-                let c = containerPort.isEmpty ? "<container-port>" : containerPort
-                parts += ["--publish", Command.quote("\(h):\(c)")]
-            }
-            if !store.runDraftCPUs.isEmpty { parts += ["--cpus", Command.quote(store.runDraftCPUs)] }
-            if !store.runDraftMemory.isEmpty { parts += ["--memory", Command.quote(store.runDraftMemory)] }
-            if !store.runDraftVolume.isEmpty { parts += ["--volume", Command.quote(store.runDraftVolume)] }
-            parts.append(Command.quote(store.runDraftImage.isEmpty ? "nginx:alpine" : store.runDraftImage))
-            return parts.joined(separator: " ")
+            return runDraft.previewTokens()
         case .pull:
             let ref = store.pullDraftRef.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "container image pull \(Command.quote(ref.isEmpty ? "alpine:3.21" : ref))"
+            return ["container", "image", "pull", ref.isEmpty ? "<image>" : Command.quote(ref)]
         case .build:
-            if let args = try? buildOptions.arguments() {
-                return "container " + args.map(Command.quote).joined(separator: " ")
-            }
-            let tag = store.buildDraftTag.isEmpty ? "local/app:dev" : store.buildDraftTag
-            let ctx = store.buildDraftContext.isEmpty ? "<context-dir>" : store.buildDraftContext
-            return "container build --progress plain --tag \(Command.quote(tag)) \(Command.quote(ctx))"
+            return buildDraft.previewTokens()
         }
     }
 
@@ -1844,9 +1855,9 @@ private struct CreateDeckContent: View {
 
                 Button("Advanced form") {
                     switch store.createSubMode {
-                    case .run: store.present(.run(runOptions))
+                    case .run: store.present(.run(runDraft.runOptions()))
                     case .pull: store.present(.pull)
-                    case .build: store.present(.build(buildOptions))
+                    case .build: store.present(.build(buildDraft.buildOptions()))
                     }
                 }
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
@@ -1880,11 +1891,7 @@ private struct CreateDeckContent: View {
                         VStack(alignment: .leading, spacing: 10) {
                             VStack(alignment: .leading, spacing: 5) {
                                 SBSectionHeader("Exact Apple Container command")
-                                Text("$ " + cliPreview)
-                                    .font(SBFont.monoSmall)
-                                    .foregroundStyle(Color.sbInk)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                SBCommandTokensView(tokens: cliPreviewTokens, color: .sbInk)
                             }
 
                             Spacer(minLength: 4)
@@ -1926,7 +1933,7 @@ private struct CreateDeckContent: View {
             HStack(spacing: 8) {
                 deckField(label: "Image") {
                     HStack(spacing: 4) {
-                        TextField("nginx:alpine", text: $bindable.runDraftImage)
+                        TextField("Image", text: $bindable.runDraftImage, prompt: Text("nginx:alpine").foregroundStyle(Color.sbPlaceholder))
                             .textFieldStyle(.plain)
                             .font(SBFont.mono)
                             .foregroundStyle(Color.sbInk)
@@ -1947,16 +1954,16 @@ private struct CreateDeckContent: View {
                     }
                 }
                 deckField(label: "Container name") {
-                    TextField("edge-proxy", text: $bindable.runDraftName)
+                    TextField("Container name", text: $bindable.runDraftName, prompt: Text("edge-proxy").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                 }
                 deckField(label: "Host : container port") {
                     HStack(spacing: 4) {
-                        TextField("8080", text: $bindable.runDraftHostPort)
+                        TextField("Host port", text: $bindable.runDraftHostPort, prompt: Text("8080").foregroundStyle(Color.sbPlaceholder))
                             .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                             .multilineTextAlignment(.trailing)
                         Text(":").font(SBFont.monoMedium).foregroundStyle(Color.sbInk2)
-                        TextField("80", text: $bindable.runDraftContainerPort)
+                        TextField("Container port", text: $bindable.runDraftContainerPort, prompt: Text("80").foregroundStyle(Color.sbPlaceholder))
                             .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                             .focused($containerPortFocused)
                             .onSubmit { if validationProblem == nil { submit() } }
@@ -1978,7 +1985,7 @@ private struct CreateDeckContent: View {
             HStack(spacing: 8) {
                 deckField(label: "Volume mount (name:/path:mode)") {
                     HStack(spacing: 4) {
-                        TextField("app-config:/etc/app:ro", text: $bindable.runDraftVolume)
+                        TextField("Volume mount", text: $bindable.runDraftVolume, prompt: Text("app-config:/etc/app:ro").foregroundStyle(Color.sbPlaceholder))
                             .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                         if !store.volumes.isEmpty {
                             Menu {
@@ -1994,12 +2001,12 @@ private struct CreateDeckContent: View {
                     }
                 }
                 deckField(label: "CPUs") {
-                    TextField("2", text: $bindable.runDraftCPUs)
+                    TextField("CPUs", text: $bindable.runDraftCPUs, prompt: Text("2").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                 }
                 .frame(width: 84)
                 deckField(label: "Memory") {
-                    TextField("512m", text: $bindable.runDraftMemory)
+                    TextField("Memory", text: $bindable.runDraftMemory, prompt: Text("512m").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                 }
                 .frame(width: 100)
@@ -2007,7 +2014,7 @@ private struct CreateDeckContent: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 deckField(label: "Environment variables (KEY=VAL, comma-separated)") {
-                    TextField("NODE_ENV=development, LOG_LEVEL=debug", text: $bindable.runDraftEnv)
+                    TextField("Environment", text: $bindable.runDraftEnv, prompt: Text("NODE_ENV=development, LOG_LEVEL=debug").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                 }
 
@@ -2032,7 +2039,7 @@ private struct CreateDeckContent: View {
         @Bindable var bindable = store
         return HStack(alignment: .bottom, spacing: 12) {
             deckField(label: "OCI image reference") {
-                TextField("alpine:3.21", text: $bindable.pullDraftRef)
+                TextField("Image reference", text: $bindable.pullDraftRef, prompt: Text("alpine:3.21").foregroundStyle(Color.sbPlaceholder))
                     .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                     .onSubmit { if validationProblem == nil { submit() } }
             }
@@ -2047,12 +2054,12 @@ private struct CreateDeckContent: View {
         @Bindable var bindable = store
         return HStack(spacing: 10) {
             deckField(label: "Image tag") {
-                TextField("local/app:dev", text: $bindable.buildDraftTag)
+                TextField("Image tag", text: $bindable.buildDraftTag, prompt: Text("local/app:dev").foregroundStyle(Color.sbPlaceholder))
                     .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
             }
             deckField(label: "Build context directory") {
                 HStack(spacing: 6) {
-                    TextField("/path/to/context", text: $bindable.buildDraftContext)
+                    TextField("Context directory", text: $bindable.buildDraftContext, prompt: Text("/path/to/context").foregroundStyle(Color.sbPlaceholder))
                         .textFieldStyle(.plain).font(SBFont.mono).foregroundStyle(Color.sbInk)
                     Button("Choose…") {
                         let panel = NSOpenPanel()
@@ -2083,9 +2090,12 @@ private struct CreateDeckContent: View {
 
     private var readyHint: String {
         switch store.createSubMode {
-        case .run: "Attaches to \(store.runDraftNetwork) · \(store.runDraftCPUs.isEmpty ? "2" : store.runDraftCPUs) CPU / \(store.runDraftMemory.isEmpty ? "512m" : store.runDraftMemory)"
-        case .pull: "Adds OCI image to Column 03"
-        case .build: "Builds via BuildKit (arm64)"
+        case .run:
+            let cpus = store.runDraftCPUs.trimmingCharacters(in: .whitespaces)
+            let mem = store.runDraftMemory.trimmingCharacters(in: .whitespaces)
+            return "Attaches to \(store.runDraftNetwork) · \(cpus.isEmpty ? "2" : cpus) CPU / \(mem.isEmpty ? "512m" : mem)"
+        case .pull: return "Adds OCI image to Column 03"
+        case .build: return "Builds via BuildKit (arm64)"
         }
     }
 
@@ -2093,7 +2103,8 @@ private struct CreateDeckContent: View {
         switch store.createSubMode {
         case .run:
             do {
-                try store.runContainer(runOptions)
+                guard runDraft.problem == nil else { return }
+                try store.runContainer(runDraft.runOptions())
                 store.deckMode = .resource
             } catch {
                 store.report("Run container", error)
@@ -2106,7 +2117,7 @@ private struct CreateDeckContent: View {
             store.deckMode = .resource
         case .build:
             do {
-                try store.build(buildOptions)
+                try store.build(buildDraft.buildOptions())
                 store.deckMode = .resource
             } catch {
                 store.report("Build image", error)
