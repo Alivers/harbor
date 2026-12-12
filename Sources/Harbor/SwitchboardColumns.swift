@@ -418,12 +418,12 @@ private struct NetworkRailSection: View {
                             ContainerRowCard(container: ctr, networkName: network.name)
                         }
                     }
-                    .padding(.leading, 12)
+                    .padding(.leading, 18)
                     .overlay(alignment: .leading) {
                         Rectangle()
                             .fill(railColor)
                             .frame(width: 1)
-                            .padding(.leading, 6)
+                            .padding(.leading, 11)
                             .padding(.vertical, 4)
                     }
                 }
@@ -825,7 +825,6 @@ private struct ClusterCardView: View {
                         store.focus(id, toggleTraceIfSame: true)
                     } label: {
                         HStack(spacing: 6) {
-                            SBIcon(kind: .cluster, size: 12, color: degraded ? .sbWarn : .sbInk2)
                             SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
                             Text(cluster.name)
                                 .font(SBFont.nameBold)
@@ -872,11 +871,11 @@ private struct ClusterCardView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, 26)
+                .padding(.leading, 14.5)
 
                 if let rel = vis.relation {
                     SBRelationTag(text: rel)
-                        .padding(.leading, 26)
+                        .padding(.leading, 14.5)
                 }
             }
             .sbListRow(faulted: false, highlight: vis.highlight, hovering: hovering, verticalPadding: 5)
@@ -906,19 +905,19 @@ private struct ClusterCardView: View {
                     ClusterNodeRow(clusterName: cluster.name, node: node)
                 }
             }
-            .padding(.leading, 12)
+            .padding(.leading, 20)
             .overlay(alignment: .leading) {
                 Rectangle()
                     .fill(clusterTraced ? Color.sbAccent : Color.sbRail)
                     .frame(width: 1)
-                    .padding(.leading, 6)
+                    .padding(.leading, 13)
                     .padding(.vertical, 4)
             }
 
             Text("Nodes support logs, stats, inspect & shell only")
                 .font(SBFont.secondary)
                 .foregroundStyle(Color.sbInk2)
-                .padding(.leading, 21)
+                .padding(.leading, 29)
                 .padding(.top, 2)
         }
     }

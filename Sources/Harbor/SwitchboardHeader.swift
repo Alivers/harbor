@@ -33,6 +33,7 @@ struct SwitchboardHeader: View {
 
             changesPill
             diskReclaimPill
+            legendButton
             newButton
         }
         .padding(.horizontal, 12)
@@ -64,7 +65,7 @@ struct SwitchboardHeader: View {
                         .font(SBFont.monoSmallMedium)
                 }
             }
-            .buttonStyle(SBButtonStyle(tone: .danger))
+            .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
             .fixedSize()
             .help("Jump to first active fault")
             .accessibilityIdentifier("header.faultBadge")
@@ -78,12 +79,8 @@ struct SwitchboardHeader: View {
                     .foregroundStyle(store.engine.isRunning ? Color.sbOk : Color.sbInk2)
             }
             .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(store.engine.isRunning ? Color.sbOkSoft : Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(store.engine.isRunning ? Color.sbOkLine : Color.sbWire, lineWidth: 1)
-            }
+            .frame(height: 22)
+            .background(store.engine.isRunning ? Color.sbOkSoft : Color.sbControlFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .fixedSize()
             .accessibilityIdentifier("header.healthyBadge")
         }
@@ -105,7 +102,10 @@ struct SwitchboardHeader: View {
                 .onChange(of: store.commandQuery) { _, newVal in
                     store.commandDropdownDismissed = false
                     store.commandSelectedIndex = nil
-                    if !newVal.isEmpty { store.hostPopoverOpen = false }
+                    if !newVal.isEmpty {
+                        store.hostPopoverOpen = false
+                        store.legendPopoverOpen = false
+                    }
                 }
                 .onKeyPress(.downArrow) { moveCommandSelection(.down) }
                 .onKeyPress(.upArrow) { moveCommandSelection(.up) }
@@ -134,6 +134,7 @@ struct SwitchboardHeader: View {
             }
             Button {
                 store.hostPopoverOpen = false
+                store.legendPopoverOpen = false
                 store.commandDropdownDismissed = false
                 store.commandSelectedIndex = nil
                 store.commandStartersOpen.toggle()
@@ -142,16 +143,16 @@ struct SwitchboardHeader: View {
                 Text("⌘K")
                     .font(SBFont.monoSmallMedium)
             }
-            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+            .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
             .help("Toggle command starters and quick actions (⌘K)")
             .accessibilityIdentifier("header.commandStarters")
         }
         .padding(.horizontal, 8)
-        .frame(height: 28)
-        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .frame(height: 27)
+        .background(Color.sbControlFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(commandFocused ? Color.sbAccent : Color.sbWire, lineWidth: 1)
+                .strokeBorder(commandFocused ? Color.sbAccentLine : Color.sbHairline, lineWidth: 1)
         }
     }
 
@@ -246,6 +247,21 @@ struct SwitchboardHeader: View {
         .accessibilityIdentifier("header.diskPill")
     }
 
+    private var legendButton: some View {
+        Button {
+            store.legendPopoverOpen.toggle()
+        } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 16)
+        }
+        .buttonStyle(SBButtonStyle(tone: store.legendPopoverOpen ? .primary : .ghost, compact: true))
+        .fixedSize()
+        .help("Visual legend and status key")
+        .accessibilityLabel("Visual legend")
+        .accessibilityIdentifier("header.legendButton")
+    }
+
     private var newButton: some View {
         Button {
             store.openUtility(.create)
@@ -309,17 +325,13 @@ private struct HostSegmentedBar: View {
             .accessibilityLabel("Toggle host fabric details")
         }
         .frame(height: 26)
-        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .strokeBorder(Color.sbWire, lineWidth: 1)
-        }
+        .background(Color.sbControlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         .fixedSize()
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.sbDivider).frame(width: 1, height: 24)
+        Rectangle().fill(Color.sbHairline).frame(width: 1, height: 14)
     }
 
     private func segment<Label: View>(id: SwitchboardResourceID, help: String, @ViewBuilder label: @escaping () -> Label) -> some View {
@@ -362,12 +374,11 @@ private struct DiskMiniBar: View {
 
     var body: some View {
         GeometryReader { geo in
-            let w = max(geo.size.width - 2, 0)
+            let w = max(geo.size.width, 0)
             let actW = w * activeFraction
             let recW = w * reclaimFraction
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(Color.sbWell)
+                Capsule().fill(Color.sbControlFill)
                 HStack(spacing: 0) {
                     if actW > 0 {
                         Rectangle().fill(Color.sbInk2).frame(width: actW)
@@ -377,12 +388,10 @@ private struct DiskMiniBar: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(1)
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .strokeBorder(Color.sbWire, lineWidth: 1)
+                .clipShape(Capsule())
             }
         }
-        .frame(width: 26, height: 8)
+        .frame(width: 24, height: 6)
     }
 }
 
@@ -559,7 +568,7 @@ struct HostFabricPopover: View {
             }
             .sbHostTile(kind: .registry, highlighted: regHighlighted)
 
-            Rectangle().fill(Color.sbDivider).frame(height: 1)
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
 
             HStack(spacing: 6) {
                 Button("Engine & DNS") { store.present(.engine) }
@@ -576,7 +585,7 @@ struct HostFabricPopover: View {
         .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.sbWire, lineWidth: 1)
+                .strokeBorder(Color.sbBorder, lineWidth: 1)
         }
         .shadow(color: Color.sbShadow, radius: 18, y: 8)
         .onExitCommand { store.hostPopoverOpen = false }
@@ -623,6 +632,122 @@ struct HostFabricPopover: View {
     }
 }
 
+// MARK: - Visual Legend Popover (Opened from Header "?" Button)
+
+struct LegendPopover: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Visual legend")
+                    .font(SBFont.bodySemibold)
+                    .foregroundStyle(Color.sbInk)
+                Spacer()
+                Button("Close") { store.legendPopoverOpen = false }
+                    .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                SBSectionHeader("Status")
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        statusRow(.ok, "Running / healthy")
+                        statusRow(.idle, "Stopped")
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        statusRow(.bad, "Fault / unknown")
+                        statusRow(.warn, "Degraded cluster")
+                    }
+                }
+            }
+
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
+
+            VStack(alignment: .leading, spacing: 7) {
+                SBSectionHeader("Switchboard cues")
+
+                cueRow(label: "Faulted container or stopped node") {
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(Color.sbBadSoft)
+                        .overlay(alignment: .leading) {
+                            Rectangle().fill(Color.sbBad).frame(width: 3)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                        .frame(width: 24, height: 14)
+                }
+
+                cueRow(label: "Network or cluster membership rail") {
+                    HStack(spacing: 3) {
+                        Rectangle().fill(Color.sbRail).frame(width: 1, height: 14)
+                        VStack(spacing: 3) {
+                            RoundedRectangle(cornerRadius: 1).fill(Color.sbControlHover).frame(width: 16, height: 3)
+                            RoundedRectangle(cornerRadius: 1).fill(Color.sbControlHover).frame(width: 12, height: 3)
+                        }
+                    }
+                    .frame(width: 24, height: 14, alignment: .leading)
+                }
+
+                cueRow(label: "Published host port (click to open)") {
+                    DPlugShape()
+                        .fill(Color.sbAccentSoft)
+                        .overlay { DPlugShape().strokeBorder(Color.sbAccentLine, lineWidth: 1) }
+                        .frame(width: 22, height: 13)
+                }
+
+                cueRow(label: "Unused volume or image (safe to prune)") {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .strokeBorder(Color.sbWire, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: 24, height: 14)
+                }
+
+                cueRow(label: "Kind tag in Deck, tabs, Trace & ⌘K") {
+                    SBTag(text: "CTR")
+                }
+            }
+
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
+
+            Text("Click any row to select and trace its connected neighbors across columns.")
+                .font(SBFont.secondary)
+                .foregroundStyle(Color.sbInk2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(width: 312)
+        .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.sbBorder, lineWidth: 1)
+        }
+        .shadow(color: Color.sbShadow, radius: 18, y: 8)
+        .onExitCommand { store.legendPopoverOpen = false }
+        .accessibilityIdentifier("header.legendPopover")
+    }
+
+    private func statusRow(_ kind: SBStatusKind, _ title: String) -> some View {
+        HStack(spacing: 6) {
+            SBStatusGlyph(status: kind, size: 8.5, decorative: true)
+            Text(title)
+                .font(SBFont.secondary)
+                .foregroundStyle(Color.sbInk)
+        }
+    }
+
+    private func cueRow<Preview: View>(label: String, @ViewBuilder preview: () -> Preview) -> some View {
+        HStack(spacing: 8) {
+            preview()
+                .frame(width: 34, alignment: .leading)
+                .accessibilityHidden(true)
+            Text(label)
+                .font(SBFont.secondary)
+                .foregroundStyle(Color.sbInk)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 // MARK: - Inline ⌘K Command Dropdown
 
 struct CommandDropdownOverlay: View {
@@ -655,9 +780,7 @@ struct CommandDropdownOverlay: View {
 
                 if !resources.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Matching resources")
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
+                        SBSectionHeader("Matching resources")
                             .padding(.horizontal, 5)
                         ForEach(Array(resources.enumerated()), id: \.element.id) { idx, hit in
                             resourceRow(hit, selected: selectedIdx == resourcesOffset + idx)
@@ -667,9 +790,7 @@ struct CommandDropdownOverlay: View {
 
                 if !ops.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Native CLI commands")
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
+                        SBSectionHeader("Native CLI commands")
                             .padding(.horizontal, 5)
                         ForEach(Array(ops.enumerated()), id: \.element.id) { idx, op in
                             let isSelected = selectedIdx == opsOffset + idx
@@ -705,7 +826,7 @@ struct CommandDropdownOverlay: View {
             .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.sbWire, lineWidth: 1)
+                    .strokeBorder(Color.sbBorder, lineWidth: 1)
             }
             .shadow(color: Color.sbShadow, radius: 20, y: 10)
             .accessibilityIdentifier("header.commandDropdown")
@@ -713,7 +834,9 @@ struct CommandDropdownOverlay: View {
     }
 
     private func parsedCard(_ parsed: SwitchboardCommandParser.Parsed, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        let barColor: Color = parsed.requiresConfirmation ? .sbBad : (parsed.isWarning ? .sbWarn : .sbAccent)
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Text(parsed.title)
                     .font(SBFont.bodySemibold)
@@ -743,31 +866,26 @@ struct CommandDropdownOverlay: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 7)
-        .background(selected ? Color.sbSelected : Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(
-                    parsed.requiresConfirmation ? Color.sbBadLine : (parsed.isWarning ? Color.sbWarnLine : (selected ? Color.sbAccent : Color.sbAccentLine)),
-                    lineWidth: selected ? 1.5 : 1
-                )
+        .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 7)
+        .background(selected ? Color.sbSelected : Color.sbWell, in: shape)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(barColor).frame(width: 3)
         }
+        .clipShape(shape)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func startersList(starters: [(phrase: String, cli: String)], offset: Int, selectedIdx: Int?) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
-                Text("Run a command or filter any resource")
-                    .font(SBFont.sectionTitle)
-                    .foregroundStyle(Color.sbInk2)
+                SBSectionHeader("Run a command or filter any resource")
                 Spacer()
                 Button("All \(NativeOperation.all.count) CLI") {
                     store.commandStartersOpen = false
                     store.commandSelectedIndex = nil
                     store.present(.catalog)
                 }
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
             }
             .padding(.horizontal, 4)
 
@@ -871,11 +989,6 @@ private struct DropdownRowButtonStyle: ButtonStyle {
                     selected ? Color.sbSelected : (hovering || configuration.isPressed ? Color.sbHover : Color.clear),
                     in: shape
                 )
-                .overlay {
-                    if selected {
-                        shape.strokeBorder(Color.sbAccentLine, lineWidth: 1)
-                    }
-                }
                 .onHover { hovering = $0 }
         }
     }
@@ -1050,10 +1163,8 @@ struct FaultStripView: View {
         if !faults.isEmpty {
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
-                    SBStatusGlyph(status: .bad, size: 9, decorative: true)
-                    Text("ATTENTION")
-                        .font(SBFont.sectionTitle)
-                        .foregroundStyle(Color.sbBad)
+                    SBStatusGlyph(status: .bad, size: 8.5, decorative: true)
+                    SBSectionHeader("Attention", color: .sbBad)
                 }
                 .fixedSize()
 
@@ -1061,14 +1172,14 @@ struct FaultStripView: View {
                     HStack(spacing: 10) {
                         ForEach(faults) { fault in
                             HStack(spacing: 6) {
-                                Rectangle().fill(Color.sbBadLine).frame(width: 1, height: 18)
+                                Rectangle().fill(Color.sbHairline).frame(width: 1, height: 16)
                                 SBTag(text: fault.code)
                                 Text(fault.name)
                                     .font(SBFont.rowName)
                                     .foregroundStyle(Color.sbInk)
                                     .lineLimit(1)
                                 Text(fault.reason)
-                                    .font(SBFont.button)
+                                    .font(SBFont.monoSmall)
                                     .foregroundStyle(Color.sbBad)
                                     .lineLimit(1)
                                 Button(fault.primaryLabel) {
@@ -1095,11 +1206,14 @@ struct FaultStripView: View {
                     .foregroundStyle(Color.sbInk2)
                     .fixedSize()
             }
-            .padding(.horizontal, 12).padding(.vertical, 5)
+            .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 5)
             .frame(minHeight: 34)
             .background(Color.sbBadSoft)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Color.sbBad).frame(width: 3)
+            }
             .overlay(alignment: .bottom) {
-                Rectangle().fill(Color.sbBadLine).frame(height: 1)
+                Rectangle().fill(Color.sbDivider).frame(height: 1)
             }
             .accessibilityIdentifier("switchboard.faultStrip")
         }

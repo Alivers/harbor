@@ -39,6 +39,11 @@ struct WorkbenchDeckView: View {
         }
         .frame(height: deckHeightPx)
         .background(Color.sbSurface)
+        .overlay(alignment: .top) {
+            if store.activeTrace == nil {
+                Rectangle().fill(Color.sbDivider).frame(height: 1)
+            }
+        }
         .accessibilityIdentifier("switchboard.deck")
     }
 
@@ -73,7 +78,7 @@ struct WorkbenchDeckView: View {
                 }
                 .buttonStyle(SBButtonStyle(tone: store.deckMode == .create && store.deckHeight != .min ? .primary : .normal, compact: true))
 
-                Rectangle().fill(Color.sbDivider).frame(width: 1, height: 16).padding(.horizontal, 2)
+                Rectangle().fill(Color.sbHairline).frame(width: 1, height: 14).padding(.horizontal, 2)
 
                 HStack(spacing: 1) {
                     ForEach(DeckHeight.allCases) { preset in
@@ -82,21 +87,16 @@ struct WorkbenchDeckView: View {
                         }
                     }
                 }
-                .padding(1.5)
-                .background(Color.sbCanvas, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Color.sbBorder, lineWidth: 1)
-                }
+                .sbSegmentedTrack()
             }
             .padding(.bottom, 5)
             .fixedSize()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 34)
         .background(Color.sbWell)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.sbDivider).frame(height: 1)
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
         }
     }
 }
@@ -115,10 +115,10 @@ private struct PinnedTabItem: View {
                 store.focus(target, noTrace: !store.traceActive)
             } label: {
                 HStack(spacing: 5) {
-                    SBIcon(kind: store.iconKind(for: target), size: 11, color: status == .bad ? .sbBad : (on ? .sbAccent : .sbInk2))
                     if status != .none { SBStatusGlyph(status: status, size: 8) }
+                    SBTag(text: target.code)
                     Text(store.displayName(for: target))
-                        .font(SBFont.monoMedium)
+                        .font(SBFont.rowName)
                         .foregroundStyle(on ? Color.sbInk : Color.sbInk2)
                         .lineLimit(1)
                 }
@@ -143,11 +143,6 @@ private struct PinnedTabItem: View {
             }
         }
         .background(on ? Color.sbSurface : Color.clear, in: shape)
-        .overlay {
-            if on {
-                shape.strokeBorder(Color.sbDivider, lineWidth: 1)
-            }
-        }
         .overlay(alignment: .bottom) {
             if on {
                 Rectangle().fill(Color.sbSurface).frame(height: 1.5).padding(.horizontal, 1)
@@ -221,11 +216,13 @@ private struct ResourceDeckContent: View {
         let status = store.statusKind(for: target)
         let stateLabel = resourceStateText(for: target)
         let subLabel = resourceSubtitle(for: target)
+        let isTracingThis = store.traceActive && store.tracedTarget == target
+        let targetName = store.displayName(for: target)
 
         return HStack(spacing: 8) {
             SBIcon(kind: store.iconKind(for: target), size: 13, color: status == .bad ? .sbBad : .sbInk2)
             SBTag(text: target.code)
-            Text(store.displayName(for: target))
+            Text(targetName)
                 .font(SBFont.deckTitle)
                 .foregroundStyle(Color.sbInk)
                 .lineLimit(1)
@@ -235,7 +232,7 @@ private struct ResourceDeckContent: View {
                 HStack(spacing: 4) {
                     SBStatusGlyph(status: status, size: 8.5, decorative: true)
                     Text(stateLabel)
-                        .font(SBFont.secondaryMedium)
+                        .font(SBFont.monoSmall)
                         .foregroundStyle(stateColor(for: status))
                 }
                 .fixedSize()
@@ -251,6 +248,34 @@ private struct ResourceDeckContent: View {
 
             resourceButtons(for: target)
 
+            if isTracingThis {
+                Button {
+                    store.clearTrace()
+                } label: {
+                    Text("Tracing")
+                        .font(SBFont.buttonCompact)
+                        .foregroundStyle(Color.sbAccent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 22)
+                        .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .help("Clear active signal trace")
+                .accessibilityLabel("Clear trace")
+                .accessibilityIdentifier("deck.traceButton")
+            } else {
+                Button("Trace") {
+                    store.traceActiveResource()
+                }
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
+                .fixedSize()
+                .help("Trace \(targetName) connections across columns")
+                .accessibilityLabel("Trace \(targetName)")
+                .accessibilityIdentifier("deck.traceButton")
+            }
+
             Spacer(minLength: 4)
 
             HStack(spacing: 2) {
@@ -260,19 +285,14 @@ private struct ResourceDeckContent: View {
                     }
                 }
             }
-            .padding(2)
-            .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.sbBorder, lineWidth: 1)
-            }
+            .sbSegmentedTrack()
             .fixedSize()
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
         .background(Color.sbSurface)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.sbDivider).frame(height: 1)
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
         }
     }
 
@@ -613,26 +633,26 @@ private struct DeckLogsAndExecSplit: View {
                             .padding(.horizontal, 6).frame(width: 120, height: 21)
                             .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                             .overlay {
-                                RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1)
+                                RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1)
                             }
                         Button(followLogs ? "FOLLOW" : "TAIL") { followLogs.toggle() }
                             .buttonStyle(SBButtonStyle(tone: followLogs ? .primary : .normal, compact: true))
                             .help("Toggle streaming follow (--follow)")
                         Button { reloadToken += 1 } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11)) }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                             .help("Reload logs")
                             .accessibilityLabel("Reload logs")
                         Button { store.copy(filteredLogText); store.showToast("Copied logs") } label: {
                             Image(systemName: "doc.on.doc").font(.system(size: 11))
                         }
-                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                         .help("Copy logs")
                         .accessibilityLabel("Copy logs")
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Color.sbWell)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
                     LogTextView(
                         text: filteredLogText,
@@ -650,11 +670,11 @@ private struct DeckLogsAndExecSplit: View {
                 }
                 .frame(width: leftW)
                 .background(Color.sbWell)
-                .overlay(alignment: .trailing) { Rectangle().fill(Color.sbDivider).frame(width: 1) }
+                .overlay(alignment: .trailing) { Rectangle().fill(Color.sbHairline).frame(width: 1) }
 
                 // RIGHT: Interactive Exec Console + Terminal ↗ (42%)
                 VStack(spacing: 0) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text(canExec ? "Exec · \(store.displayName(for: target))" : "Exec unavailable")
                             .font(SBFont.monoSmall)
                             .foregroundStyle(Color.sbInk2)
@@ -684,10 +704,10 @@ private struct DeckLogsAndExecSplit: View {
                                 .help("Open interactive shell in Terminal.app")
                         }
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Color.sbCanvas)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
@@ -712,7 +732,6 @@ private struct DeckLogsAndExecSplit: View {
                                                     .foregroundStyle(Color.sbBad)
                                                     .padding(.horizontal, 5).frame(height: 17)
                                                     .background(Color.sbBadSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-                                                    .overlay { RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.sbBadLine, lineWidth: 1) }
                                             }
                                         }
                                         Text(entry.output)
@@ -721,7 +740,7 @@ private struct DeckLogsAndExecSplit: View {
                                             .textSelection(.enabled)
                                             .padding(.leading, 9)
                                             .overlay(alignment: .leading) {
-                                                Rectangle().fill(Color.sbWire).frame(width: 1.5)
+                                                Rectangle().fill(Color.sbRail).frame(width: 1)
                                             }
                                     }
                                 }
@@ -734,7 +753,7 @@ private struct DeckLogsAndExecSplit: View {
                     if canExec {
                         HStack(spacing: 7) {
                             Text("harbor ›")
-                                .font(SBFont.rowName)
+                                .font(SBFont.monoMedium)
                                 .foregroundStyle(Color.sbAccent)
                             TextField("ps, env, uptime, df -h, ls…", text: $execDraft)
                                 .textFieldStyle(.plain)
@@ -749,10 +768,10 @@ private struct DeckLogsAndExecSplit: View {
                                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                                 .disabled(execBusy || execDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 12)
                         .frame(height: 33)
                         .background(Color.sbSurface)
-                        .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                        .overlay(alignment: .top) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
                     }
                 }
                 .frame(width: rightW)
@@ -837,9 +856,7 @@ private struct DeckOverviewPane: View {
             HStack(alignment: .top, spacing: 16) {
                 // Column 1: Runtime details
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("RUNTIME DETAILS")
-                        .font(SBFont.sectionTitle)
-                        .foregroundStyle(Color.sbInk2)
+                    SBSectionHeader("Runtime details")
                         .padding(.bottom, 2)
                     ForEach(leftRows(for: target), id: \.0) { row in
                         overviewKVRow(key: row.0, value: row.1, valueColor: row.2)
@@ -850,9 +867,7 @@ private struct DeckOverviewPane: View {
                 // Column 2: Limits & Environment (masked with Show/Hide toggle) or resource-specific list
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(middleTitle(for: target))
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
+                        SBSectionHeader(middleTitle(for: target))
                         Spacer()
                         if hasEnv(for: target) {
                             Button(showEnvValues ? "Hide values" : "Show values") {
@@ -867,7 +882,7 @@ private struct DeckOverviewPane: View {
                         ForEach(store.imageCatalog.unused) { img in
                             HStack(spacing: 6) {
                                 Text(store.displayName(for: .image(img.reference)))
-                                    .font(SBFont.mono)
+                                    .font(SBFont.rowName)
                                     .foregroundStyle(Color.sbInk)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -877,14 +892,14 @@ private struct DeckOverviewPane: View {
                                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                             }
                             .padding(.vertical, 3)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
                         }
                     } else if case .registry = target, !store.registries.isEmpty {
                         ForEach(store.registries) { reg in
                             let busy = store.isBusy("registry " + reg.hostname)
                             HStack(spacing: 8) {
                                 Text(reg.hostname)
-                                    .font(SBFont.monoMedium)
+                                    .font(SBFont.rowName)
                                     .foregroundStyle(Color.sbInk)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -900,7 +915,7 @@ private struct DeckOverviewPane: View {
                                 .disabled(busy || !store.engine.isRunning)
                             }
                             .padding(.vertical, 3)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
                         }
                     } else {
                         ForEach(middleRows(for: target), id: \.0) { row in
@@ -912,9 +927,7 @@ private struct DeckOverviewPane: View {
 
                 // Column 3: Connected on Switchboard + extra actions
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("CONNECTED ON SWITCHBOARD")
-                        .font(SBFont.sectionTitle)
-                        .foregroundStyle(Color.sbInk2)
+                    SBSectionHeader("Connected on Switchboard")
 
                     if trace.links.isEmpty {
                         Text("No direct links detected.")
@@ -960,7 +973,7 @@ private struct DeckOverviewPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 4)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
     }
 
     private func hasEnv(for target: SwitchboardResourceID) -> Bool {
@@ -1142,26 +1155,25 @@ private struct DeckStatsPane: View {
                     ForEach(summaryCards(for: target), id: \.0) { card in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(card.0.uppercased()).font(SBFont.sectionTitle).foregroundStyle(Color.sbInk2)
+                                SBSectionHeader(card.0)
                                 Spacer()
                                 Text(card.2).font(SBFont.monoSmall).foregroundStyle(Color.sbInk2)
                             }
                             Text(card.1).font(SBFont.deckTitle).foregroundStyle(Color.sbInk)
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {
-                                    RoundedRectangle(cornerRadius: 2).fill(Color.sbWell)
+                                    RoundedRectangle(cornerRadius: 2).fill(Color.sbControlFill)
                                     RoundedRectangle(cornerRadius: 2).fill(Color.sbAccent)
                                         .frame(width: g.size.width * card.3)
-                                    RoundedRectangle(cornerRadius: 2).strokeBorder(Color.sbBorder, lineWidth: 1)
                                 }
                             }
-                            .frame(height: 5)
+                            .frame(height: 4)
                             .accessibilityHidden(true)
                         }
                         .padding(10)
                         .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1)
                         }
                     }
                 }
@@ -1225,7 +1237,7 @@ private struct DeckFilesPane: View {
                         .font(SBFont.monoSmall)
                         .foregroundStyle(Color.sbInk2)
                         .padding(.bottom, 4)
-                        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
                     switch target {
                     case .engine, .dns:
@@ -1270,7 +1282,7 @@ private struct DeckFilesPane: View {
             Button(actionLabel, action: action).buttonStyle(SBButtonStyle(tone: .normal, compact: true))
         }
         .padding(.vertical, 4)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
     }
 }
 
@@ -1329,9 +1341,7 @@ private struct DeckInspectPane: View {
                         SBSegmentButton(label: "Raw JSON", active: !agentBundle) { agentBundle = false }
                         SBSegmentButton(label: "Agent Context", active: agentBundle) { agentBundle = true }
                     }
-                    .padding(1.5)
-                    .background(Color.sbCanvas, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.sbBorder, lineWidth: 1) }
+                    .sbSegmentedTrack()
                 }
                 Button("Copy JSON") {
                     store.copy(displayedJSON)
@@ -1342,7 +1352,7 @@ private struct DeckInspectPane: View {
             .padding(.horizontal, 12)
             .frame(height: 28)
             .background(Color.sbWell)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
             LogTextView(
                 text: displayedJSON,
@@ -1404,7 +1414,7 @@ private struct ChangesDeckContent: View {
             .padding(.horizontal, 14)
             .frame(height: 34)
             .background(Color.sbSurface)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
             if store.changes.isEmpty && store.jobs.isEmpty {
                 VStack(spacing: 6) {
@@ -1433,7 +1443,7 @@ private struct ChangesDeckContent: View {
                                     .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
                             }
                             .padding(.horizontal, 6).padding(.vertical, 5)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
                         }
 
                         let firstEarlierIdx = store.changes.firstIndex { !$0.isNew }
@@ -1477,9 +1487,8 @@ private struct ChangesDeckContent: View {
                 Text("NEW")
                     .font(SBFont.monoSmallMedium)
                     .foregroundStyle(Color.sbAccent)
-                    .padding(.horizontal, 5).frame(height: 17)
+                    .padding(.horizontal, 5).frame(height: 16)
                     .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.sbAccentLine, lineWidth: 1) }
             }
             Text(ev.text)
                 .font(SBFont.body)
@@ -1511,7 +1520,7 @@ private struct ChangesDeckContent: View {
         }
         .frame(minHeight: 28)
         .padding(.horizontal, 6).padding(.vertical, 3)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
     }
 }
 
@@ -1540,20 +1549,18 @@ private struct DiskDeckContent: View {
                     .lineLimit(1)
 
                 GeometryReader { geo in
-                    let w = max(geo.size.width - 2, 0)
+                    let w = max(geo.size.width, 0)
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.sbWell)
+                        Capsule().fill(Color.sbControlFill)
                         HStack(spacing: 0) {
                             Rectangle().fill(Color.sbInk2).frame(width: w * df.activeFraction)
                             Rectangle().fill(Color.sbAccent).frame(width: w * df.reclaimableFraction)
                             Spacer(minLength: 0)
                         }
                         .clipShape(Capsule())
-                        .padding(1)
-                        Capsule().strokeBorder(Color.sbWire, lineWidth: 1)
                     }
                 }
-                .frame(width: 140, height: 7)
+                .frame(width: 140, height: 6)
                 .accessibilityHidden(true)
 
                 Text("In-use data stays protected")
@@ -1583,7 +1590,7 @@ private struct DiskDeckContent: View {
             .padding(.horizontal, 14)
             .frame(height: 36)
             .background(Color.sbSurface)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
@@ -1697,7 +1704,6 @@ private struct DiskDeckContent: View {
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.sbBorder, lineWidth: 1) }
             Spacer(minLength: 0)
             HStack {
                 Spacer()
@@ -1710,7 +1716,7 @@ private struct DiskDeckContent: View {
         .background(Color.sbSurface, in: shape)
         .overlay {
             shape.strokeBorder(
-                Color.sbWire,
+                hasReclaimable ? Color.sbBorder : Color.sbHairline,
                 style: hasReclaimable ? StrokeStyle(lineWidth: 1, dash: [4, 3]) : StrokeStyle(lineWidth: 1)
             )
         }
@@ -1828,9 +1834,7 @@ private struct CreateDeckContent: View {
                         }
                     }
                 }
-                .padding(2)
-                .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbBorder, lineWidth: 1) }
+                .sbSegmentedTrack()
 
                 Text("Switchboard stays live above while you configure ports, mounts, env & limits")
                     .font(SBFont.secondary)
@@ -1854,7 +1858,7 @@ private struct CreateDeckContent: View {
             .padding(.horizontal, 14)
             .frame(height: 34)
             .background(Color.sbSurface)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
 
             GeometryReader { geo in
                 let previewW = min(440, max(310, floor(geo.size.width * 0.35)))
@@ -1876,9 +1880,7 @@ private struct CreateDeckContent: View {
                         // Right: Exact Apple Container CLI command preview (~35%)
                         VStack(alignment: .leading, spacing: 10) {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("EXACT APPLE CONTAINER COMMAND")
-                                    .font(SBFont.sectionTitle)
-                                    .foregroundStyle(Color.sbInk2)
+                                SBSectionHeader("Exact Apple Container command")
                                 Text("$ " + cliPreview)
                                     .font(SBFont.monoSmall)
                                     .foregroundStyle(Color.sbInk)
@@ -1910,7 +1912,7 @@ private struct CreateDeckContent: View {
                         .frame(width: previewW, alignment: .leading)
                         .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1)
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -2074,7 +2076,7 @@ private struct CreateDeckContent: View {
                 .frame(height: 27)
                 .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.sbBorder, lineWidth: 1)
                 }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

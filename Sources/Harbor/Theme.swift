@@ -33,7 +33,8 @@ extension Color {
     static let sbAccent = Color(light: 0x9E3B00, dark: 0xFF885E)
     static let sbFill = Color(light: 0xC2470A, dark: 0xFF6A3D)
     static let sbOnFill = Color(light: 0xFFFFFF, dark: 0x140702)
-    static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.12)
+    static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.06, dark: 0xFF8157, darkAlpha: 0.09)
+    static let sbAccentSelected = Color(light: 0xB84600, lightAlpha: 0.12, dark: 0xFF8157, darkAlpha: 0.16)
     static let sbAccentLine = Color(light: 0xA64408, lightAlpha: 0.72, dark: 0xFF885E, darkAlpha: 0.65)
 
     // MARK: Muted Runtime Status Colors (live state only; fault tint never reused for selection)
@@ -568,22 +569,12 @@ struct SBMicroChip<Label: View>: View {
     }
 }
 
-// MARK: - Shape-Grammar Card Modifiers
+// MARK: - Row & Surface Modifiers
 
 enum SBHighlightState: Equatable {
     case normal, selected, tracedOrigin, traced, faulted
 
     var isSelectedStyle: Bool { self == .selected || self == .tracedOrigin }
-}
-
-private func sbCardEdge(highlight: SBHighlightState, hovering: Bool, faulted: Bool = false) -> Color {
-    switch highlight {
-    case .tracedOrigin: return .sbAccent
-    case .traced: return .sbAccentLine
-    case .selected: return faulted ? .sbBad : .sbInk
-    case .faulted: return .sbBadLine
-    case .normal: return hovering ? .sbInk : .sbWire
-    }
 }
 
 extension View {
@@ -611,7 +602,9 @@ extension View {
         let isFault = faulted || highlight == .faulted
         let bg: Color = if isFault {
             (highlight.isSelectedStyle || hovering) ? .sbBadSelected : .sbBadSoft
-        } else if highlight == .tracedOrigin || highlight == .traced {
+        } else if highlight == .tracedOrigin {
+            .sbAccentSelected
+        } else if highlight == .traced {
             .sbAccentSoft
         } else if highlight == .selected {
             .sbSelected
@@ -637,7 +630,7 @@ extension View {
         } else if hovering || highlight == .selected {
             .sbWire
         } else {
-            .sbBorder
+            .sbRail
         }
         return self
             .padding(.leading, 9)
@@ -657,137 +650,6 @@ extension View {
             }
     }
 
-    /// Square-cornered container row (`3 pt` radius; solid when running, dashed when stopped).
-    func sbContainerCard(running: Bool, faulted: Bool = false, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        let bg: Color = (faulted || highlight == .faulted)
-            ? .sbBadSoft
-            : (highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface))
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering, faulted: faulted)
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        return self
-            .padding(.horizontal, 9).padding(.vertical, 6)
-            .background(bg, in: shape)
-            .overlay {
-                shape.strokeBorder(
-                    edge,
-                    style: running ? StrokeStyle(lineWidth: width)
-                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
-                )
-            }
-    }
-
-    /// Full capsule volume pill (`999 pt` radius; solid = mounted, dashed = unused).
-    func sbVolumePill(mounted: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbWell)
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        return self
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(bg, in: Capsule())
-            .overlay {
-                Capsule().strokeBorder(
-                    edge,
-                    style: mounted ? StrokeStyle(lineWidth: width)
-                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
-                )
-            }
-    }
-
-    /// Compact OCI image card (`2 pt` radius). Active images draw a solid stacked card with an offset back-edge;
-    /// unused images and the grouped unused-images row draw one clean dashed outline only.
-    func sbImageCard(inUse: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface)
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
-        let backEdge: Color = (highlight == .tracedOrigin || highlight == .traced) ? .sbAccentLine : .sbWire
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        let borderStyle = inUse
-            ? StrokeStyle(lineWidth: width)
-            : StrokeStyle(lineWidth: width, dash: [4, 3])
-        return self
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background {
-                ZStack {
-                    if inUse {
-                        shape.fill(Color.sbCanvas)
-                            .overlay { shape.strokeBorder(backEdge, lineWidth: 1) }
-                            .offset(x: 3, y: 3)
-                    }
-                    shape.fill(bg)
-                }
-            }
-            .overlay {
-                shape.strokeBorder(edge, style: borderStyle)
-            }
-            .padding(.trailing, inUse ? 3 : 0).padding(.bottom, inUse ? 3 : 0)
-    }
-
-    /// Heavy Kubernetes cluster chassis frame (`3 pt` solid top bar).
-    func sbClusterCard(degraded: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        let bg: Color = highlight.isSelectedStyle ? .sbSelected : .sbSurface
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
-        let topBar: Color = degraded ? .sbWarn : (highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire))
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        return self
-            .padding(.horizontal, 9).padding(.vertical, 8)
-            .background(bg, in: shape)
-            .overlay(alignment: .top) {
-                Rectangle().fill(topBar).frame(height: 3)
-            }
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(edge, lineWidth: width)
-            }
-    }
-
-    /// Cluster node blade with full-height `3.5 pt` solid left spine.
-    func sbNodeBlade(faulted: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = faulted ? .sbBadSoft : (highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbWell))
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering, faulted: faulted)
-        let spine: Color = faulted ? .sbBad : (highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire))
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        return self
-            .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 6)
-            .background(bg, in: shape)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(spine).frame(width: 3.5)
-            }
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(edge, lineWidth: width)
-            }
-    }
-
-    /// Standalone Linux machine chassis with full-height `4 pt` double left spine (distinct from cluster node's solid spine).
-    func sbVMChassis(running: Bool, highlight: SBHighlightState, hovering: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 2, style: .continuous)
-        let bg: Color = highlight.isSelectedStyle ? .sbSelected : (hovering ? .sbHover : .sbSurface)
-        let edge = sbCardEdge(highlight: highlight, hovering: hovering)
-        let spine: Color = highlight == .tracedOrigin ? .sbAccent : (highlight == .selected ? .sbInk : .sbWire)
-        let width: CGFloat = highlight.isSelectedStyle ? 1.5 : (highlight == .traced ? 1.25 : 1)
-        return self
-            .padding(.leading, 11).padding(.trailing, 8).padding(.vertical, 6)
-            .background(bg, in: shape)
-            .overlay(alignment: .leading) {
-                HStack(spacing: 1.5) {
-                    Rectangle().fill(spine).frame(width: 1.25)
-                    Rectangle().fill(spine).frame(width: 1.25)
-                }
-                .padding(.leading, 1)
-            }
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(
-                    edge,
-                    style: running ? StrokeStyle(lineWidth: width)
-                                   : StrokeStyle(lineWidth: width, dash: [4, 3])
-                )
-            }
-    }
-
     /// Calm host tile in the Host Fabric popover (soft well fill; thin accent bar when highlighted).
     func sbHostTile(kind: SBIconKind, highlighted: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -803,113 +665,7 @@ extension View {
     }
 }
 
-// MARK: - Shapes Legend Swatches (15x10 Mini Key)
-
-enum SBSwatchKind: String, CaseIterable, Identifiable {
-    case ctr = "CTR"
-    case port = "PORT ↗"
-    case net = "NET"
-    case vol = "VOL"
-    case img = "IMG"
-    case clu = "CLU"
-    case node = "NODE"
-    case vm = "VM"
-    case svc = "DNS/REG"
-    var id: String { rawValue }
-}
-
-struct SBShapeSwatch: View {
-    let kind: SBSwatchKind
-
-    var body: some View {
-        HStack(spacing: 4) {
-            swatch
-                .frame(width: 15, height: 10)
-                .accessibilityHidden(true)
-            Text(kind.rawValue)
-                .font(SBFont.secondary)
-                .foregroundStyle(Color.sbInk2)
-                .fixedSize()
-        }
-    }
-
-    @ViewBuilder
-    private var swatch: some View {
-        switch kind {
-        case .ctr:
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .fill(Color.sbSurface)
-                .overlay { RoundedRectangle(cornerRadius: 2.5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .port:
-            DPlugShape()
-                .fill(Color.sbWell)
-                .overlay { DPlugShape().strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .net:
-            VStack {
-                Spacer()
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(height: 1)
-                    .overlay {
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: 0.5))
-                            p.addLine(to: CGPoint(x: 15, y: 0.5))
-                        }
-                        .stroke(Color.sbWire, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2]))
-                    }
-                Spacer()
-            }
-        case .vol:
-            Capsule()
-                .fill(Color.sbWell)
-                .overlay { Capsule().strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .img:
-            ZStack {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(Color.sbWell)
-                    .overlay { RoundedRectangle(cornerRadius: 1.5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-                    .offset(x: 1.8, y: 1.8)
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(Color.sbSurface)
-                    .overlay { RoundedRectangle(cornerRadius: 1.5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-            }
-            .padding(.trailing, 2).padding(.bottom, 2)
-        case .clu:
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Color.sbSurface)
-                .overlay(alignment: .top) { Rectangle().fill(Color.sbWire).frame(height: 2.5) }
-                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .node:
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(Color.sbWell)
-                .overlay(alignment: .leading) { Rectangle().fill(Color.sbWire).frame(width: 3) }
-                .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 1.5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .vm:
-            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                .fill(Color.sbSurface)
-                .overlay(alignment: .leading) {
-                    HStack(spacing: 1) {
-                        Rectangle().fill(Color.sbWire).frame(width: 1.2)
-                        Rectangle().fill(Color.sbWire).frame(width: 1.2)
-                    }
-                    .padding(.leading, 0.5)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 1.5, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 1.5, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-        case .svc:
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(Color.sbSurface)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .strokeBorder(Color.sbWire, style: StrokeStyle(lineWidth: 1, dash: [1.5, 1.5]))
-                }
-        }
-    }
-}
-
-/// Wrapping horizontal layout for container sub-row chips and connected neighbor pills.
+/// Wrapping horizontal layout for connected neighbor pills.
 struct FlowWrap: Layout {
     var spacing: CGFloat = 5
 

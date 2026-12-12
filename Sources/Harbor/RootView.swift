@@ -3,7 +3,7 @@ import AppKit
 import HarborCore
 
 /// Top-level Switchboard shell: Header + conditional Fault Strip + 3 collapsible columns (with non-overlapping toast) +
-/// 29 pt Trace/Shapes seam bar + docked bottom Workbench Deck + popovers, modals, and confirmations.
+/// conditional Signal Trace bar + docked bottom Workbench Deck + popovers, modals, and confirmations.
 struct RootView: View {
     @Environment(Store.self) private var store
 
@@ -37,12 +37,13 @@ struct RootView: View {
                 .allowsHitTesting(!modalPresented)
                 .accessibilityHidden(modalPresented)
 
-                // Click-outside dismissal layer for Host Fabric popover and Command dropdown
-                if !modalPresented && (store.hostPopoverOpen || commandDropdownVisible) {
+                // Click-outside dismissal layer for Host Fabric popover, Legend popover, and Command dropdown
+                if !modalPresented && (store.hostPopoverOpen || store.legendPopoverOpen || commandDropdownVisible) {
                     Color.clear
                         .contentShape(.rect)
                         .onTapGesture {
                             store.hostPopoverOpen = false
+                            store.legendPopoverOpen = false
                             store.commandStartersOpen = false
                             store.commandSelectedIndex = nil
                             if !store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -60,6 +61,15 @@ struct RootView: View {
                         .padding(.top, 42)
                         .transition(.opacity)
                         .zIndex(25)
+                }
+
+                if !modalPresented && store.legendPopoverOpen {
+                    LegendPopover()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.trailing, 12)
+                        .padding(.top, 42)
+                        .transition(.opacity)
+                        .zIndex(26)
                 }
 
                 if !modalPresented && commandDropdownVisible {
@@ -90,6 +100,7 @@ struct RootView: View {
         .background(Color.sbCanvas)
         .ignoresSafeArea()
         .animation(.easeOut(duration: 0.14), value: store.hostPopoverOpen)
+        .animation(.easeOut(duration: 0.14), value: store.legendPopoverOpen)
         .animation(.easeOut(duration: 0.14), value: store.sheet?.id)
         .animation(.easeOut(duration: 0.14), value: store.confirmation?.id)
         .animation(.easeOut(duration: 0.14), value: store.toastMessage)
@@ -156,7 +167,7 @@ private struct SwitchboardModalOverlay: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.sbWire, lineWidth: 1)
+                        .strokeBorder(Color.sbBorder, lineWidth: 1)
                 }
                 .shadow(color: Color.sbShadow, radius: 24, y: 12)
                 .contentShape(.rect)

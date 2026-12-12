@@ -269,7 +269,16 @@ struct SlowRefreshScope: OptionSet {
     var hostPopoverOpen = false {
         didSet {
             if hostPopoverOpen && !oldValue {
+                legendPopoverOpen = false
                 Task { await refreshSlow(.host) }
+            }
+        }
+    }
+    var legendPopoverOpen = false {
+        didSet {
+            if legendPopoverOpen && !oldValue {
+                hostPopoverOpen = false
+                commandStartersOpen = false
             }
         }
     }
@@ -578,6 +587,7 @@ struct SlowRefreshScope: OptionSet {
         commandDropdownDismissed = false
         commandSelectedIndex = nil
         hostPopoverOpen = false
+        legendPopoverOpen = false
         let onDemand = slowScope(for: target)
         if !onDemand.isEmpty {
             Task { await refreshSlow(onDemand) }
@@ -650,6 +660,7 @@ struct SlowRefreshScope: OptionSet {
             if mode == .disk { Task { await refreshSlow(.df) } }
         }
         hostPopoverOpen = false
+        legendPopoverOpen = false
         commandStartersOpen = false
     }
 
@@ -683,6 +694,7 @@ struct SlowRefreshScope: OptionSet {
         deckMode = .create
         if deckHeight == .min { deckHeight = .std }
         hostPopoverOpen = false
+        legendPopoverOpen = false
         commandStartersOpen = false
         if focusContainerPort {
             pendingContainerPortFocus = true
@@ -692,6 +704,7 @@ struct SlowRefreshScope: OptionSet {
 
     func focusCommandBar() {
         hostPopoverOpen = false
+        legendPopoverOpen = false
         commandDropdownDismissed = false
         commandSelectedIndex = nil
         commandStartersOpen = true
@@ -1245,6 +1258,7 @@ struct SlowRefreshScope: OptionSet {
     func present(_ route: SheetRoute) {
         captureFirstResponderIfNeeded()
         hostPopoverOpen = false
+        legendPopoverOpen = false
         commandStartersOpen = false
         commandSelectedIndex = nil
         confirmation = nil
@@ -1262,6 +1276,7 @@ struct SlowRefreshScope: OptionSet {
     func confirm(title: String, message: String, confirmTitle: String, destructive: Bool = true, action: @escaping @MainActor () -> Void) {
         captureFirstResponderIfNeeded()
         hostPopoverOpen = false
+        legendPopoverOpen = false
         commandStartersOpen = false
         commandSelectedIndex = nil
         confirmation = ConfirmationRequest(title: title, message: message, confirmTitle: confirmTitle, destructive: destructive, action: action)
