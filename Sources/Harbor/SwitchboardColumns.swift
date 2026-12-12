@@ -8,50 +8,43 @@ struct SwitchboardColumnsView: View {
     @Environment(Store.self) private var store
 
     private let railWidth: CGFloat = 38
+    private let columnGutter: CGFloat = 16
+    private let outerPadding: CGFloat = 12
 
     var body: some View {
         GeometryReader { geo in
             let widths = computeColumnWidths(total: geo.size.width)
             ZStack(alignment: .bottomTrailing) {
-                HStack(spacing: 0) {
+                HStack(spacing: columnGutter) {
                     if store.col1Collapsed {
                         CollapsedColumnRail(
                             label: "01 · Containers (\(store.containers.count))",
                             expandGlyph: "»",
-                            hasFault: store.containers.contains { SwitchboardFault.isFaultedState($0.state) },
-                            trailingDivider: true
+                            hasFault: store.containers.contains { SwitchboardFault.isFaultedState($0.state) }
                         ) { store.toggleColumn(1) }
                             .frame(width: railWidth)
                     } else {
                         Column01NetworksContainers()
                             .frame(width: widths.c1)
-                            .overlay(alignment: .trailing) {
-                                Rectangle().fill(Color.sbDivider).frame(width: 1)
-                            }
                     }
 
                     if store.col2Collapsed {
                         CollapsedColumnRail(
                             label: "02 · Clusters & VMs",
                             expandGlyph: "»",
-                            hasFault: store.clusters.contains { $0.state == .degraded },
-                            trailingDivider: true
+                            hasFault: store.clusters.contains { $0.state == .degraded }
                         ) { store.toggleColumn(2) }
                             .frame(width: railWidth)
                     } else {
                         Column02ClustersMachines()
                             .frame(width: widths.c2)
-                            .overlay(alignment: .trailing) {
-                                Rectangle().fill(Color.sbDivider).frame(width: 1)
-                            }
                     }
 
                     if store.col3Collapsed {
                         CollapsedColumnRail(
                             label: "03 · Volumes & Images",
                             expandGlyph: "«",
-                            hasFault: false,
-                            trailingDivider: false
+                            hasFault: false
                         ) { store.toggleColumn(3) }
                             .frame(width: railWidth)
                     } else {
@@ -59,10 +52,11 @@ struct SwitchboardColumnsView: View {
                             .frame(width: widths.c3)
                     }
                 }
+                .padding(.horizontal, outerPadding)
                 .frame(width: geo.size.width, height: geo.size.height)
                 .background(Color.sbCanvas)
 
-                // Toast lives inside the columns container, structurally above the 29 pt Trace/Shapes bar.
+                // Toast lives inside the columns container, structurally above the Trace bar / Deck.
                 if let toast = store.toastMessage {
                     HStack(spacing: 8) {
                         Circle().fill(Color.sbAccent).frame(width: 7, height: 7)
@@ -99,7 +93,8 @@ struct SwitchboardColumnsView: View {
 
     /// Column 03 is generously wider than Column 02 at 1440 (and 1280), and absorbs all freed width when Column 02 collapses.
     private func computeColumnWidths(total: CGFloat) -> (c1: CGFloat, c2: CGFloat, c3: CGFloat) {
-        let w = max(total, 600)
+        let chrome = outerPadding * 2 + columnGutter * 2
+        let w = max(total - chrome, 600)
         let r = railWidth
         switch (store.col1Collapsed, store.col2Collapsed, store.col3Collapsed) {
         case (false, false, false):
@@ -138,19 +133,16 @@ private struct CollapsedColumnRail: View {
     let label: String
     let expandGlyph: String
     let hasFault: Bool
-    let trailingDivider: Bool
     let onExpand: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             Button(expandGlyph, action: onExpand)
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                 .help("Expand \(label)")
                 .accessibilityLabel(hasFault ? "Expand \(label), has active fault" : "Expand \(label)")
 
-            Text(label.uppercased())
-                .font(SBFont.sectionTitle)
-                .foregroundStyle(Color.sbInk2)
+            SBSectionHeader(label)
                 .fixedSize()
                 .rotationEffect(.degrees(-90))
                 .frame(width: 22, height: 180)
@@ -163,12 +155,8 @@ private struct CollapsedColumnRail: View {
         }
         .padding(.top, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.sbWell)
-        .overlay(alignment: .trailing) {
-            if trailingDivider {
-                Rectangle().fill(Color.sbDivider).frame(width: 1)
-            }
-        }
+        .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .padding(.vertical, 6)
     }
 }
 
@@ -182,11 +170,8 @@ private struct ColumnHeaderBar<LeadingExtra: View>: View {
     @ViewBuilder var leadingExtra: () -> LeadingExtra
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(title.uppercased())
-                .font(SBFont.sectionTitle)
-                .foregroundStyle(Color.sbInk2)
-                .lineLimit(1)
+        HStack(spacing: 8) {
+            SBSectionHeader(title)
                 .fixedSize()
 
             leadingExtra()
@@ -202,15 +187,14 @@ private struct ColumnHeaderBar<LeadingExtra: View>: View {
             }
 
             Button("«", action: onCollapse)
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                 .help(collapseHelp)
                 .accessibilityLabel(collapseHelp)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 32)
-        .background(Color.sbWell)
+        .frame(height: 34)
+        .background(Color.sbCanvas)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.sbDivider).frame(height: 1)
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
         }
     }
 }
@@ -270,17 +254,12 @@ private struct Column01NetworksContainers: View {
                     SBSegmentButton(label: "Issues", active: store.containerFilter == .issues) { store.containerFilter = .issues }
                     SBSegmentButton(label: "Ports \(portsCount)", active: store.containerFilter == .ports) { store.containerFilter = .ports }
                 }
-                .padding(1.5)
-                .background(Color.sbCanvas, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Color.sbBorder, lineWidth: 1)
-                }
+                .sbSegmentedTrack()
                 .fixedSize()
             }
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(visibleNetworks) { net in
                         NetworkRailSection(network: net)
                     }
@@ -292,9 +271,9 @@ private struct Column01NetworksContainers: View {
                             .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                         Spacer()
                     }
-                    .padding(.top, 2)
+                    .padding(.top, 4)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 8)
+                .padding(.vertical, 8)
             }
             .scrollIndicators(.automatic)
         }
@@ -343,33 +322,23 @@ private struct NetworkRailSection: View {
         let q = store.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let dimmed = trace != nil && !netTraced && !childTraced && q.isEmpty
 
-        let railColor: Color = netTraced ? .sbAccent : (badInNet > 0 ? .sbBadLine : .sbWire)
-        let labelColor: Color = netTraced ? .sbAccent : (badInNet > 0 ? .sbBad : .sbInk)
+        let railColor: Color = netTraced ? .sbAccent : .sbRail
+        let labelColor: Color = netTraced ? .sbAccent : .sbInk
         let summaryText = badInNet > 0
             ? "\(upInNet)/\(allMembers.count) up · \(badInNet) fault"
             : "\(upInNet)/\(allMembers.count) up"
 
-        VStack(alignment: .leading, spacing: 6) {
-            // Dashed horizontal rail top line
-            GeometryReader { geo in
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: 0.5))
-                    p.addLine(to: CGPoint(x: geo.size.width, y: 0.5))
-                }
-                .stroke(railColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-            }
-            .frame(height: 1)
-
-            // Network rail header
+        VStack(alignment: .leading, spacing: 4) {
+            // Clean network header line (no dashed box or kind tag)
             HStack(spacing: 6) {
                 Button {
                     store.toggleNetworkFold(network.name)
                 } label: {
                     Image(systemName: folded ? "chevron.right" : "chevron.down")
                         .font(.system(size: 9.5, weight: .semibold))
-                        .frame(width: 8)
+                        .frame(width: 10)
                 }
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                 .help(folded ? "Expand \(network.name) network" : "Collapse \(network.name) network")
                 .accessibilityLabel(folded ? "Expand \(network.name) network" : "Collapse \(network.name) network")
 
@@ -377,8 +346,7 @@ private struct NetworkRailSection: View {
                     store.traceNetwork(network.name)
                 } label: {
                     HStack(spacing: 6) {
-                        SBIcon(kind: .network, size: 13, color: labelColor)
-                        SBTag(text: "NET")
+                        SBIcon(kind: .network, size: 12, color: netTraced ? .sbAccent : .sbInk2)
                         Text(network.name)
                             .font(SBFont.nameBold)
                             .foregroundStyle(labelColor)
@@ -393,11 +361,7 @@ private struct NetworkRailSection: View {
                                 .fixedSize()
                                 .layoutPriority(2)
                         }
-                        Rectangle()
-                            .fill(netTraced ? Color.sbAccentLine : Color.sbWire)
-                            .frame(minWidth: 0, maxWidth: .infinity)
-                            .frame(height: 1)
-                            .layoutPriority(0)
+                        Spacer(minLength: 8)
                         Text(summaryText)
                             .font(SBFont.monoSmall)
                             .foregroundStyle(badInNet > 0 ? Color.sbBad : Color.sbInk2)
@@ -412,9 +376,12 @@ private struct NetworkRailSection: View {
                 Button("+ Run") {
                     store.openCreate(mode: .run, network: network.name)
                 }
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                 .help("Run container on \(network.name) network")
             }
+            .padding(.horizontal, 2)
+            .frame(minHeight: 24)
+            .background(netTraced ? Color.sbAccentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .contextMenu {
                 Button("Trace Network") { store.traceNetwork(network.name) }
                 Button("Inspect Network") { store.focus(netID, subTab: .inspect, forceTrace: true) }
@@ -437,12 +404,27 @@ private struct NetworkRailSection: View {
                     Text(allMembers.isEmpty ? "No containers on \(network.name)" : "No containers match the current filter")
                         .font(SBFont.secondary)
                         .foregroundStyle(Color.sbInk2)
-                        .padding(.leading, 26).padding(.vertical, 4)
+                        .padding(.leading, 22).padding(.vertical, 4)
                 } else {
-                    VStack(spacing: 5) {
-                        ForEach(members) { ctr in
+                    VStack(spacing: 2) {
+                        ForEach(Array(members.enumerated()), id: \.element.id) { idx, ctr in
+                            if idx > 0 {
+                                Rectangle()
+                                    .fill(Color.sbHairline)
+                                    .frame(height: 1)
+                                    .padding(.leading, 9)
+                                    .padding(.trailing, 4)
+                            }
                             ContainerRowCard(container: ctr, networkName: network.name)
                         }
+                    }
+                    .padding(.leading, 12)
+                    .overlay(alignment: .leading) {
+                        Rectangle()
+                            .fill(railColor)
+                            .frame(width: 1)
+                            .padding(.leading, 6)
+                            .padding(.vertical, 4)
                     }
                 }
             }
@@ -499,23 +481,21 @@ private struct ContainerRowCard: View {
             searchableFields: [container.name, container.image, container.state, container.ports, networkName, netInfo?.address ?? "", "ctr"]
         )
         let showSecondary = hovering || rowFocused || vis.isSelected
-        let hasSubRow = vis.relation != nil || !mounts.isEmpty || !dnsAlias.isEmpty || !imgShort.isEmpty
+        let metaItems = buildMetaItems(mounts: mounts, imgShort: imgShort, matchingImg: matchingImg, dnsAlias: dnsAlias, containerID: id)
 
-        VStack(alignment: .leading, spacing: 5) {
-            // Line 1: Identity + sparkline + metric + hover/focus/selection secondary actions + ONE primary action
+        VStack(alignment: .leading, spacing: 4) {
+            // Line 1: Status glyph + SF Pro 13 pt medium name + mono 11 pt IP/state + sparkline + metrics + actions
             HStack(spacing: 6) {
                 Button {
                     store.focus(id, toggleTraceIfSame: true)
                 } label: {
                     HStack(spacing: 6) {
-                        SBIcon(kind: .container, size: 13, color: bad ? .sbBad : .sbInk2)
-                        SBStatusGlyph(status: store.statusKind(for: id), size: 9)
+                        SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
                         Text(container.name)
-                            .font(SBFont.name)
+                            .font(SBFont.rowName)
                             .foregroundStyle(Color.sbInk)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                        SBTag(text: "CTR")
                         Text(ipShort)
                             .font(SBFont.monoSmall)
                             .foregroundStyle(bad ? Color.sbBad : Color.sbInk2)
@@ -566,50 +546,33 @@ private struct ContainerRowCard: View {
                     .fixedSize()
                 }
 
-                // Exactly ONE primary action per row by state: Start, Stop, Restart, or Open port.
+                // Exactly ONE primary action per row by state: Start, Stop, Logs (faulted), or outlined accent port plug.
                 primaryActionButton(bad: bad, busy: busy, firstPort: firstPort, id: id)
             }
             .frame(minHeight: 22)
 
-            // Line 2: Non-overlapping trace badge + mounted volumes + image + DNS alias chips (never covers name!)
-            if hasSubRow {
-                FlowWrap(spacing: 5) {
+            // Line 2: Quiet borderless secondary-grey metadata separated by a middle dot (plus trace relation if tracing).
+            if vis.relation != nil || !metaItems.isEmpty {
+                HStack(spacing: 5) {
                     if let rel = vis.relation {
                         SBRelationTag(text: rel)
                     }
-                    ForEach(mounts.prefix(2), id: \.self) { m in
-                        SBMicroChip(kind: .volume) {
-                            store.focus(.volume(m.source), subTab: .overview, forceTrace: true)
-                        } label: {
-                            HStack(spacing: 3) {
-                                SBIcon(kind: .volume, size: 10, color: .sbInk2)
-                                Text("\(m.source) \(m.readOnly ? "ro" : "rw")")
-                            }
+                    ForEach(Array(metaItems.enumerated()), id: \.element.id) { idx, item in
+                        if idx > 0 {
+                            Text("·")
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .accessibilityHidden(true)
                         }
+                        SBInlineMetaLink(text: item.label, truncation: item.truncation, action: item.action)
                     }
-                    if !imgShort.isEmpty {
-                        SBMicroChip(kind: .image) {
-                            if let matchingImg {
-                                store.focus(.image(matchingImg.reference), subTab: .overview, forceTrace: true)
-                            } else {
-                                store.focus(id, subTab: .overview, forceTrace: true)
-                            }
-                        } label: {
-                            Text(imgShort).lineLimit(1).truncationMode(.middle)
-                        }
-                    }
-                    if !dnsAlias.isEmpty {
-                        SBMicroChip(kind: .dns) {
-                            store.focus(.dns, subTab: .overview, forceTrace: true)
-                        } label: {
-                            Text(dnsAlias).lineLimit(1)
-                        }
-                    }
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 20)
+                .frame(minHeight: 16)
+                .padding(.leading, 14.5)
             }
         }
-        .sbContainerCard(running: container.running, faulted: bad, highlight: vis.highlight, hovering: hovering)
+        .sbListRow(faulted: bad, highlight: vis.highlight, hovering: hovering, verticalPadding: 6)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .contextMenu {
@@ -642,6 +605,52 @@ private struct ContainerRowCard: View {
             }.disabled(busy)
         }
         .accessibilityIdentifier("col1.ctr.\(container.name)")
+    }
+
+    private struct InlineMetaItem: Identifiable {
+        let id: String
+        let label: String
+        var truncation: Text.TruncationMode = .tail
+        let action: () -> Void
+    }
+
+    private func buildMetaItems(
+        mounts: [ContainerDetails.Mount],
+        imgShort: String,
+        matchingImg: ImageRow?,
+        dnsAlias: String,
+        containerID: SwitchboardResourceID
+    ) -> [InlineMetaItem] {
+        var items: [InlineMetaItem] = []
+        for m in mounts.prefix(2) {
+            items.append(InlineMetaItem(
+                id: "vol:\(m.source):\(m.destination)",
+                label: "\(m.source) \(m.readOnly ? "ro" : "rw")",
+                action: { store.focus(.volume(m.source), subTab: .overview, forceTrace: true) }
+            ))
+        }
+        if !imgShort.isEmpty {
+            items.append(InlineMetaItem(
+                id: "img:\(imgShort)",
+                label: imgShort,
+                truncation: .middle,
+                action: {
+                    if let matchingImg {
+                        store.focus(.image(matchingImg.reference), subTab: .overview, forceTrace: true)
+                    } else {
+                        store.focus(containerID, subTab: .overview, forceTrace: true)
+                    }
+                }
+            ))
+        }
+        if !dnsAlias.isEmpty {
+            items.append(InlineMetaItem(
+                id: "dns:\(dnsAlias)",
+                label: dnsAlias,
+                action: { store.focus(.dns, subTab: .overview, forceTrace: true) }
+            ))
+        }
+        return items
     }
 
     @ViewBuilder
@@ -685,96 +694,104 @@ private struct Column02ClustersMachines: View {
             }
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     // Section 1: Kubernetes Clusters
-                    HStack {
-                        Text("KUBERNETES CLUSTERS")
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if !store.clusters.isEmpty {
-                            Button("+ Cluster") { store.present(.createCluster) }
-                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                .disabled(!store.engine.isRunning)
-                        }
-                    }
-                    .padding(.horizontal, 2)
-
-                    if store.clusters.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                SBIcon(kind: .cluster, size: 13, color: .sbInk2)
-                                Text("No Kubernetes clusters")
-                                    .font(SBFont.rowName)
-                                    .foregroundStyle(Color.sbInk)
-                                SBTag(text: "CLU")
-                                Spacer()
-                            }
-                            Text("Create a local cluster via Apple Container's experimental cluster plugin.")
-                                .font(SBFont.secondary)
-                                .foregroundStyle(Color.sbInk2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Button("Create cluster") { store.present(.createCluster) }
-                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                .disabled(!store.engine.isRunning)
-                        }
-                        .sbClusterCard(degraded: false, highlight: .normal, hovering: false)
-                    } else {
-                        ForEach(store.clusters) { cluster in
-                            ClusterCardView(cluster: cluster)
-                        }
-                    }
-
-                    Rectangle().fill(Color.sbDivider).frame(height: 1)
-
-                    // Section 2: Linux Machines
-                    HStack {
-                        Text("LINUX MACHINES")
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text("\(store.runningMachinesCount)/\(store.machines.count) running")
-                            .font(SBFont.monoSmall)
-                            .foregroundStyle(Color.sbInk2)
-                            .lineLimit(1)
-                        if !store.machines.isEmpty, let op = NativeOperation.named("machine create") {
-                            Button("+ VM") { store.present(.operation(NativeRequest(op))) }
-                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                                .disabled(!store.engine.isRunning)
-                        }
-                    }
-                    .padding(.horizontal, 2)
-
-                    if store.machines.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                SBIcon(kind: .machine, size: 12.5, color: .sbInk2)
-                                Text("No Linux machines")
-                                    .font(SBFont.rowName)
-                                    .foregroundStyle(Color.sbInk)
-                                SBTag(text: "VM")
-                                Spacer()
-                            }
-                            Text("Standalone Linux VMs created with container machine.")
-                                .font(SBFont.secondary)
-                                .foregroundStyle(Color.sbInk2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let op = NativeOperation.named("machine create") {
-                                Button("Create machine") { store.present(.operation(NativeRequest(op))) }
-                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            SBSectionHeader("Kubernetes Clusters")
+                            Spacer(minLength: 4)
+                            if !store.clusters.isEmpty {
+                                Button("+ Cluster") { store.present(.createCluster) }
+                                    .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                                     .disabled(!store.engine.isRunning)
                             }
                         }
-                        .sbVMChassis(running: false, highlight: .normal, hovering: false)
-                    } else {
-                        ForEach(store.machines) { vm in
-                            MachineRowCard(machine: vm)
+                        .padding(.horizontal, 2)
+
+                        if store.clusters.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    SBIcon(kind: .cluster, size: 12, color: .sbInk2)
+                                    Text("No Kubernetes clusters")
+                                        .font(SBFont.rowName)
+                                        .foregroundStyle(Color.sbInk)
+                                    Spacer()
+                                }
+                                Text("Create a local cluster via Apple Container's experimental cluster plugin.")
+                                    .font(SBFont.secondary)
+                                    .foregroundStyle(Color.sbInk2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Button("Create cluster") { store.present(.createCluster) }
+                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                    .disabled(!store.engine.isRunning)
+                            }
+                            .padding(10)
+                            .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(store.clusters) { cluster in
+                                    ClusterCardView(cluster: cluster)
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle().fill(Color.sbHairline).frame(height: 1)
+
+                    // Section 2: Linux Machines
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            SBSectionHeader("Linux Machines")
+                            Spacer(minLength: 4)
+                            Text("\(store.runningMachinesCount)/\(store.machines.count) running")
+                                .font(SBFont.monoSmall)
+                                .foregroundStyle(Color.sbInk2)
+                                .lineLimit(1)
+                            if !store.machines.isEmpty, let op = NativeOperation.named("machine create") {
+                                Button("+ VM") { store.present(.operation(NativeRequest(op))) }
+                                    .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
+                                    .disabled(!store.engine.isRunning)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+
+                        if store.machines.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    SBIcon(kind: .machine, size: 12, color: .sbInk2)
+                                    Text("No Linux machines")
+                                        .font(SBFont.rowName)
+                                        .foregroundStyle(Color.sbInk)
+                                    Spacer()
+                                }
+                                Text("Standalone Linux VMs created with container machine.")
+                                    .font(SBFont.secondary)
+                                    .foregroundStyle(Color.sbInk2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let op = NativeOperation.named("machine create") {
+                                    Button("Create machine") { store.present(.operation(NativeRequest(op))) }
+                                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                        .disabled(!store.engine.isRunning)
+                                }
+                            }
+                            .padding(10)
+                            .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        } else {
+                            VStack(spacing: 2) {
+                                ForEach(Array(store.machines.enumerated()), id: \.element.id) { idx, vm in
+                                    if idx > 0 {
+                                        Rectangle()
+                                            .fill(Color.sbHairline)
+                                            .frame(height: 1)
+                                            .padding(.horizontal, 8)
+                                    }
+                                    MachineRowCard(machine: vm)
+                                }
+                            }
                         }
                     }
                 }
-                .padding(.horizontal, 9).padding(.vertical, 8)
+                .padding(.vertical, 8)
             }
             .scrollIndicators(.automatic)
         }
@@ -792,116 +809,117 @@ private struct ClusterCardView: View {
         let id = SwitchboardResourceID.cluster(cluster.name)
         let degraded = cluster.state == .degraded
         let busy = store.isBusy("cluster " + cluster.name)
-        let vis = store.visualState(for: id, faulted: degraded, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
+        let vis = store.visualState(for: id, faulted: false, searchableFields: [cluster.name, cluster.kubernetesVersion, cluster.stateText, "clu", "k8s"])
         let stateColor: Color = cluster.state == .running ? .sbOk : (degraded ? .sbWarn : .sbInk2)
+        let clusterTraced = vis.highlight == .tracedOrigin || vis.highlight == .traced
+        let headerMetaParts = [
+            cluster.kubernetesVersion.isEmpty ? nil : cluster.kubernetesVersion,
+            cluster.sharedImageStore ? "shared store" : nil
+        ].compactMap { $0 }
 
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Button {
-                    store.focus(id, toggleTraceIfSame: true)
-                } label: {
-                    HStack(spacing: 6) {
-                        SBIcon(kind: .cluster, size: 13, color: degraded ? .sbWarn : .sbInk2)
-                        SBStatusGlyph(status: store.statusKind(for: id), size: 9)
-                        Text(cluster.name)
-                            .font(SBFont.nameBold)
-                            .foregroundStyle(Color.sbInk)
-                            .lineLimit(1)
-                        SBTag(text: "CLU")
-                        Spacer(minLength: 4)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .focused($rowFocused)
-
-                if hovering || rowFocused || vis.isSelected {
-                    Button("Delete") {
-                        store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
-                            store.deleteCluster(cluster.name)
-                        }
-                    }
-                    .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
-                    .disabled(busy)
-                }
-
-                Button("Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
-                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                    .disabled(busy)
-            }
-
-            HStack(spacing: 5) {
-                Text(cluster.stateText)
-                    .font(SBFont.monoSmallMedium)
-                    .foregroundStyle(stateColor)
-                    .lineLimit(1)
-                    .fixedSize()
-                if cluster.sharedImageStore {
-                    SBTag(text: "SHARED STORE")
-                }
-                if !cluster.kubernetesVersion.isEmpty {
-                    Text(cluster.kubernetesVersion)
-                        .font(SBFont.monoSmall)
-                        .foregroundStyle(Color.sbInk2)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-
-            if let rel = vis.relation {
-                SBRelationTag(text: rel)
-            }
-
-            if degraded, let firstDown = cluster.nodes.first(where: { !$0.running }) {
-                let downShort = ClusterRecord.shortNodeName(firstDown.name, in: cluster.name)
-                HStack(spacing: 6) {
-                    Text("\(downShort): \(firstDown.state)")
-                        .font(SBFont.monoSmall)
-                        .foregroundStyle(Color.sbBad)
-                        .lineLimit(1)
-                        .help(firstDown.name)
-                    Spacer(minLength: 4)
-                    Button("Logs") {
-                        store.focus(.clusterNode(cluster: cluster.name, node: firstDown.name), subTab: .logsExec, forceTrace: true)
-                    }
-                    .buttonStyle(SBButtonStyle(tone: .primary, compact: true))
-                }
-                .padding(.horizontal, 7).padding(.vertical, 3.5)
-                .background(Color.sbBadSoft, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(Color.sbBadLine, lineWidth: 1)
-                }
-            }
-
-            // Vertical hierarchy rail connecting node blades
+        VStack(alignment: .leading, spacing: 4) {
+            // Cluster header block (no outer card box; degraded summary stays here)
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(cluster.nodes) { node in
+                HStack(spacing: 6) {
+                    Button {
+                        store.focus(id, toggleTraceIfSame: true)
+                    } label: {
+                        HStack(spacing: 6) {
+                            SBIcon(kind: .cluster, size: 12, color: degraded ? .sbWarn : .sbInk2)
+                            SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
+                            Text(cluster.name)
+                                .font(SBFont.nameBold)
+                                .foregroundStyle(Color.sbInk)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .focused($rowFocused)
+
+                    if hovering || rowFocused || vis.isSelected {
+                        Button("Delete") {
+                            store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
+                                store.deleteCluster(cluster.name)
+                            }
+                        }
+                        .buttonStyle(SBButtonStyle(tone: .danger, compact: true))
+                        .disabled(busy)
+                    }
+
+                    Button("Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }
+                        .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                        .disabled(busy)
+                }
+                .frame(minHeight: 22)
+
+                HStack(spacing: 4) {
+                    Text(cluster.stateText)
+                        .font(SBFont.monoSmall)
+                        .foregroundStyle(stateColor)
+                        .lineLimit(1)
+                        .fixedSize()
+                    ForEach(headerMetaParts, id: \.self) { part in
+                        Text("·")
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .accessibilityHidden(true)
+                        Text(part)
+                            .font(SBFont.monoSmall)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 26)
+
+                if let rel = vis.relation {
+                    SBRelationTag(text: rel)
+                        .padding(.leading, 26)
+                }
+            }
+            .sbListRow(faulted: false, highlight: vis.highlight, hovering: hovering, verticalPadding: 5)
+            .opacity(vis.opacity)
+            .onHover { hovering = $0 }
+            .contextMenu {
+                Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }.disabled(busy)
+                Button("Inspect Cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+                Divider()
+                Button("Delete Cluster…", role: .destructive) {
+                    store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
+                        store.deleteCluster(cluster.name)
+                    }
+                }.disabled(busy)
+            }
+
+            // Nodes as plain rows under a thin 1 pt secondary left rail (matching networks)
+            VStack(spacing: 2) {
+                ForEach(Array(cluster.nodes.enumerated()), id: \.element.id) { idx, node in
+                    if idx > 0 {
+                        Rectangle()
+                            .fill(Color.sbHairline)
+                            .frame(height: 1)
+                            .padding(.leading, 9)
+                            .padding(.trailing, 4)
+                    }
                     ClusterNodeRow(clusterName: cluster.name, node: node)
                 }
             }
-            .padding(.leading, 10)
+            .padding(.leading, 12)
             .overlay(alignment: .leading) {
-                Rectangle().fill(Color.sbWire).frame(width: 1.5).padding(.leading, 4)
+                Rectangle()
+                    .fill(clusterTraced ? Color.sbAccent : Color.sbRail)
+                    .frame(width: 1)
+                    .padding(.leading, 6)
+                    .padding(.vertical, 4)
             }
 
             Text("Nodes support logs, stats, inspect & shell only")
                 .font(SBFont.secondary)
                 .foregroundStyle(Color.sbInk2)
-                .padding(.leading, 2)
-        }
-        .sbClusterCard(degraded: degraded, highlight: vis.highlight, hovering: hovering)
-        .opacity(vis.opacity)
-        .onHover { hovering = $0 }
-        .contextMenu {
-            Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }.disabled(busy)
-            Button("Inspect Cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
-            Divider()
-            Button("Delete Cluster…", role: .destructive) {
-                store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
-                    store.deleteCluster(cluster.name)
-                }
-            }.disabled(busy)
+                .padding(.leading, 21)
+                .padding(.top, 2)
         }
     }
 }
@@ -920,8 +938,8 @@ private struct ClusterNodeRow: View {
         let showSecondary = hovering || rowFocused || vis.isSelected
         let spec = store.clusterNodeSpecs[node.name]
         let meta = [spec ?? "", node.addresses.first ?? "", node.state].filter { !$0.isEmpty }.joined(separator: " · ")
-        // Nodes sit inside their cluster's card, so workers drop the repeated `<cluster>-` prefix (`worker-1`) instead
-        // of being cut mid-name; the full name stays in the tooltip, the trace bar and every command.
+        // Nodes sit under their cluster header, so workers drop the repeated `<cluster>-` prefix (`worker-1`);
+        // full name and role stay in the tooltip, trace bar, and every command.
         let shortName = ClusterRecord.shortNodeName(node.name, in: clusterName)
 
         VStack(alignment: .leading, spacing: 4) {
@@ -929,8 +947,7 @@ private struct ClusterNodeRow: View {
                 Button {
                     store.focus(id, toggleTraceIfSame: true)
                 } label: {
-                    HStack(spacing: 5) {
-                        SBIcon(kind: .node, size: 12, color: faulted ? .sbBad : .sbInk2)
+                    HStack(spacing: 6) {
                         SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
                         Text(shortName)
                             .font(SBFont.rowName)
@@ -938,8 +955,7 @@ private struct ClusterNodeRow: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .layoutPriority(1)
-                            .help(node.name)
-                        SBTag(text: node.isControlPlane ? "CP" : "WK")
+                            .help("\(node.name) (\(node.roleText))")
                         Spacer(minLength: 4)
                     }
                     .contentShape(.rect)
@@ -954,21 +970,23 @@ private struct ClusterNodeRow: View {
                 Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
                     .buttonStyle(SBButtonStyle(tone: faulted ? .primary : .normal, compact: true))
             }
+            .frame(minHeight: 22)
 
             if !meta.isEmpty {
                 Text(meta)
                     .font(SBFont.monoSmall)
                     .foregroundStyle(faulted ? Color.sbBad : Color.sbInk2)
                     .lineLimit(1)
-                    .padding(.leading, 4)
+                    .frame(minHeight: 15)
+                    .padding(.leading, 14.5)
             }
 
             if let rel = vis.relation {
                 SBRelationTag(text: rel)
-                    .padding(.leading, 18)
+                    .padding(.leading, 14.5)
             }
         }
-        .sbNodeBlade(faulted: faulted, highlight: vis.highlight, hovering: hovering)
+        .sbListRow(faulted: faulted, highlight: vis.highlight, hovering: hovering, verticalPadding: 5)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         // Cluster nodes ONLY allow logs, inspect, stats, and shell (never start/stop/restart/delete).
@@ -1002,14 +1020,12 @@ private struct MachineRowCard: View {
                 Button {
                     store.focus(id, toggleTraceIfSame: true)
                 } label: {
-                    HStack(spacing: 5) {
-                        SBIcon(kind: .machine, size: 12.5, color: .sbInk2)
+                    HStack(spacing: 6) {
                         SBStatusGlyph(status: store.statusKind(for: id), size: 8.5)
                         Text(machine.name)
                             .font(SBFont.rowName)
                             .foregroundStyle(Color.sbInk)
                             .lineLimit(1)
-                        SBTag(text: "VM")
                         Spacer(minLength: 4)
                     }
                     .contentShape(.rect)
@@ -1034,21 +1050,23 @@ private struct MachineRowCard: View {
                 .accessibilityLabel(busy ? "Working" : (machine.running ? "Stop \(machine.name)" : "Start \(machine.name)"))
                 .disabled(busy)
             }
+            .frame(minHeight: 22)
 
             if !machine.metaSummary.isEmpty {
                 Text(machine.metaSummary)
                     .font(SBFont.monoSmall)
                     .foregroundStyle(Color.sbInk2)
                     .lineLimit(1)
-                    .padding(.leading, 18)
+                    .frame(minHeight: 15)
+                    .padding(.leading, 14.5)
             }
 
             if let rel = vis.relation {
                 SBRelationTag(text: rel)
-                    .padding(.leading, 18)
+                    .padding(.leading, 14.5)
             }
         }
-        .sbVMChassis(running: machine.running, highlight: vis.highlight, hovering: hovering)
+        .sbListRow(faulted: false, highlight: vis.highlight, hovering: hovering, verticalPadding: 5)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .contextMenu {
@@ -1095,25 +1113,22 @@ private struct Column03VolumesImages: View {
             }
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    // Section 1: Volumes (independently foldable, non-wrapping header, single-line pills)
-                    VStack(alignment: .leading, spacing: 5) {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    // Section 1: Volumes (independently foldable; plain mounted rows, dashed outline only on unused)
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Button {
                                 store.volumesFolded.toggle()
                             } label: {
                                 Image(systemName: store.volumesFolded ? "chevron.right" : "chevron.down")
                                     .font(.system(size: 9.5, weight: .semibold))
-                                    .frame(width: 8)
+                                    .frame(width: 10)
                             }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                             .help(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
                             .accessibilityLabel(store.volumesFolded ? "Expand Volumes" : "Collapse Volumes")
 
-                            Text(VolumeRecord.sectionHeader(for: volSummaries.map(\.volume)))
-                                .font(SBFont.sectionTitle)
-                                .foregroundStyle(Color.sbInk2)
-                                .lineLimit(1)
+                            SBSectionHeader(VolumeRecord.sectionHeader(for: volSummaries.map(\.volume)))
                                 .fixedSize()
 
                             Spacer(minLength: 4)
@@ -1126,7 +1141,7 @@ private struct Column03VolumesImages: View {
 
                             if !volSummaries.isEmpty {
                                 Button("+") { store.present(.createVolume) }
-                                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                    .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                                     .help("Create volume")
                                     .accessibilityLabel("Create volume")
                                     .disabled(!store.engine.isRunning)
@@ -1137,46 +1152,53 @@ private struct Column03VolumesImages: View {
                         if !store.volumesFolded {
                             if volSummaries.isEmpty {
                                 HStack(spacing: 6) {
-                                    SBIcon(kind: .volume, size: 12, color: .sbInk2)
+                                    SBIcon(kind: .volume, size: 11.5, color: .sbInk2)
                                     Text("No named volumes")
                                         .font(SBFont.rowName)
                                         .foregroundStyle(Color.sbInk2)
                                         .lineLimit(1)
-                                    SBTag(text: "VOL")
                                     Spacer(minLength: 4)
                                     Button("Create") { store.present(.createVolume) }
                                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                                         .disabled(!store.engine.isRunning)
                                 }
-                                .sbVolumePill(mounted: false, highlight: .normal, hovering: false)
+                                .padding(10)
+                                .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             } else {
-                                ForEach(volSummaries, id: \.volume.id) { summary in
-                                    VolumePillRow(summary: summary)
+                                VStack(spacing: 3) {
+                                    ForEach(Array(volSummaries.enumerated()), id: \.element.volume.id) { idx, summary in
+                                        let prevMounted = idx > 0 && volSummaries[idx - 1].isMounted
+                                        if idx > 0 && prevMounted && summary.isMounted {
+                                            Rectangle()
+                                                .fill(Color.sbHairline)
+                                                .frame(height: 1)
+                                                .padding(.horizontal, 8)
+                                        }
+                                        VolumePillRow(summary: summary)
+                                            .padding(.top, idx > 0 && prevMounted && !summary.isMounted ? 3 : 0)
+                                    }
                                 }
                             }
                         }
                     }
 
-                    Rectangle().fill(Color.sbDivider).frame(height: 1)
+                    Rectangle().fill(Color.sbHairline).frame(height: 1)
 
-                    // Section 2: Images (independently foldable, non-wrapping header, compact cards, grouped unused)
-                    VStack(alignment: .leading, spacing: 5) {
+                    // Section 2: Images (independently foldable; plain active rows, dashed outline only on unused)
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Button {
                                 store.imagesFolded.toggle()
                             } label: {
                                 Image(systemName: store.imagesFolded ? "chevron.right" : "chevron.down")
                                     .font(.system(size: 9.5, weight: .semibold))
-                                    .frame(width: 8)
+                                    .frame(width: 10)
                             }
-                            .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                            .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                             .help(store.imagesFolded ? "Expand Images" : "Collapse Images")
                             .accessibilityLabel(store.imagesFolded ? "Expand Images" : "Collapse Images")
 
-                            Text("IMAGES · ARM64")
-                                .font(SBFont.sectionTitle)
-                                .foregroundStyle(Color.sbInk2)
-                                .lineLimit(1)
+                            SBSectionHeader("Images · ARM64")
                                 .fixedSize()
 
                             Spacer(minLength: 4)
@@ -1196,7 +1218,7 @@ private struct Column03VolumesImages: View {
                             }
 
                             Button("+") { store.openCreate(mode: .pull) }
-                                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                                .buttonStyle(SBButtonStyle(tone: .ghost, compact: true))
                                 .help("Pull image")
                                 .accessibilityLabel("Pull image")
                                 .disabled(!store.engine.isRunning)
@@ -1214,35 +1236,44 @@ private struct Column03VolumesImages: View {
                         if !store.imagesFolded {
                             if store.images.isEmpty {
                                 HStack(spacing: 6) {
-                                    SBIcon(kind: .image, size: 12, color: .sbInk2)
+                                    SBIcon(kind: .image, size: 11.5, color: .sbInk2)
                                     Text("No local OCI images")
                                         .font(SBFont.rowName)
                                         .foregroundStyle(Color.sbInk2)
                                         .lineLimit(1)
-                                    SBTag(text: "IMG")
                                     Spacer(minLength: 4)
                                     Button("Pull") { store.openCreate(mode: .pull) }
                                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                                         .disabled(!store.engine.isRunning)
                                 }
-                                .sbImageCard(inUse: false, highlight: .normal, hovering: false)
+                                .padding(10)
+                                .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             } else {
-                                ForEach(imgCat.active) { entry in
-                                    ImageCompactCard(entry: entry)
-                                }
+                                VStack(spacing: 2) {
+                                    ForEach(Array(imgCat.active.enumerated()), id: \.element.id) { idx, entry in
+                                        if idx > 0 {
+                                            Rectangle()
+                                                .fill(Color.sbHairline)
+                                                .frame(height: 1)
+                                                .padding(.horizontal, 8)
+                                        }
+                                        ImageCompactCard(entry: entry)
+                                    }
 
-                                if !imgCat.unused.isEmpty {
-                                    UnusedImagesGroupRow(
-                                        unused: imgCat.unused,
-                                        reclaimBytes: store.diskUsage?.images.reclaimable ?? 0,
-                                        onPrune: confirmPruneUnusedImages
-                                    )
+                                    if !imgCat.unused.isEmpty {
+                                        UnusedImagesGroupRow(
+                                            unused: imgCat.unused,
+                                            reclaimBytes: store.diskUsage?.images.reclaimable ?? 0,
+                                            onPrune: confirmPruneUnusedImages
+                                        )
+                                        .padding(.top, imgCat.active.isEmpty ? 0 : 4)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 9).padding(.vertical, 8)
+                .padding(.vertical, 8)
             }
             .scrollIndicators(.automatic)
         }
@@ -1259,7 +1290,7 @@ private struct Column03VolumesImages: View {
     }
 }
 
-/// Single-line Volume pill: name, VOL tag and size on one line. Mount summary lives in hover tooltip, selection, and trace.
+/// Single-line Volume row: plain when mounted, dashed outline when unused. Mount summary stays in tooltip, selection, and trace.
 private struct VolumePillRow: View {
     @Environment(Store.self) private var store
     let summary: SwitchboardVolumeSummary
@@ -1278,13 +1309,12 @@ private struct VolumePillRow: View {
                 store.focus(id, subTab: .overview, toggleTraceIfSame: true)
             } label: {
                 HStack(spacing: 6) {
-                    SBIcon(kind: .volume, size: 12, color: .sbInk2)
+                    SBIcon(kind: .volume, size: 11.5, color: .sbInk2)
                     Text(vol.name)
                         .font(SBFont.rowName)
                         .foregroundStyle(Color.sbInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    SBTag(text: "VOL")
                     if let rel = vis.relation {
                         SBRelationTag(text: rel)
                     }
@@ -1316,7 +1346,8 @@ private struct VolumePillRow: View {
                 .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
         }
-        .sbVolumePill(mounted: summary.isMounted, highlight: vis.highlight, hovering: hovering)
+        .frame(minHeight: 24)
+        .sbListRow(dashedUnused: !summary.isMounted, highlight: vis.highlight, hovering: hovering, verticalPadding: 4)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .help("\(vol.name) — \(summary.mountSummary)")
@@ -1336,7 +1367,7 @@ private struct VolumePillRow: View {
     }
 }
 
-/// Compact stacked OCI image card (single resting line, secondary Run action on hover/focus/selection).
+/// Compact single-line OCI image row (plain when active, secondary Run action on hover/focus/selection).
 private struct ImageCompactCard: View {
     @Environment(Store.self) private var store
     let entry: SwitchboardImageCatalog.ActiveEntry
@@ -1355,23 +1386,18 @@ private struct ImageCompactCard: View {
             Button {
                 store.focus(id, subTab: .overview, toggleTraceIfSame: true)
             } label: {
-                HStack(spacing: 5) {
-                    SBIcon(kind: .image, size: 12, color: .sbInk2)
+                HStack(spacing: 6) {
+                    SBIcon(kind: .image, size: 11.5, color: .sbInk2)
                     Text(displayName)
                         .font(SBFont.rowName)
                         .foregroundStyle(Color.sbInk)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    SBTag(text: "IMG")
                     if let rel = vis.relation {
                         SBRelationTag(text: rel)
                     }
                     Spacer(minLength: 4)
-                    Text(entry.usageLabel)
-                        .font(SBFont.monoSmall)
-                        .foregroundStyle(Color.sbInk2)
-                        .fixedSize()
-                    Text(img.size)
+                    Text("\(entry.usageLabel) · \(img.size)")
                         .font(SBFont.monoSmall)
                         .foregroundStyle(Color.sbInk2)
                         .fixedSize()
@@ -1386,7 +1412,8 @@ private struct ImageCompactCard: View {
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
             }
         }
-        .sbImageCard(inUse: true, highlight: vis.highlight, hovering: hovering)
+        .frame(minHeight: 24)
+        .sbListRow(dashedUnused: false, highlight: vis.highlight, hovering: hovering, verticalPadding: 4)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .help("\(img.reference) — \(entry.usageDetail)")
@@ -1413,7 +1440,7 @@ private struct ImageCompactCard: View {
     }
 }
 
-/// Groups all unused images behind one compact dashed line with a Prune action (with optional click-to-expand).
+/// Groups all unused images behind one compact dashed row with a Prune action (with optional click-to-expand).
 private struct UnusedImagesGroupRow: View {
     @Environment(Store.self) private var store
     let unused: [ImageRow]
@@ -1425,23 +1452,22 @@ private struct UnusedImagesGroupRow: View {
         let vis = store.visualState(for: .unusedImages, faulted: false, searchableFields: unused.map(\.reference) + ["unused", "img"])
         let sizeText = reclaimBytes > 0 ? SystemDiskUsage.formatCompact(reclaimBytes) : ""
 
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Button {
                     store.unusedImagesExpanded.toggle()
                     store.focus(.unusedImages, subTab: .overview, noTrace: true)
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: store.unusedImagesExpanded ? "chevron.down" : "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(Color.sbInk2)
                             .frame(width: 10)
-                        SBIcon(kind: .image, size: 12, color: .sbInk2)
+                        SBIcon(kind: .image, size: 11.5, color: .sbInk2)
                         Text("+\(unused.count) unused \(unused.count == 1 ? "image" : "images")")
                             .font(SBFont.rowName)
                             .foregroundStyle(Color.sbInk)
                             .lineLimit(1)
-                        SBTag(text: "IMG")
                         Spacer(minLength: 4)
                         if !sizeText.isEmpty {
                             Text(sizeText)
@@ -1459,7 +1485,8 @@ private struct UnusedImagesGroupRow: View {
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                     .disabled(pruneBusy || !store.engine.isRunning)
             }
-            .sbImageCard(inUse: false, highlight: vis.highlight, hovering: hovering)
+            .frame(minHeight: 24)
+            .sbListRow(dashedUnused: true, highlight: vis.highlight, hovering: hovering, verticalPadding: 4)
             .opacity(vis.opacity)
             .onHover { hovering = $0 }
             .help(unused.map { store.displayName(for: .image($0.reference)) }.joined(separator: ", "))
@@ -1494,7 +1521,7 @@ private struct UnusedImageItemRow: View {
                 Button {
                     store.focus(id, subTab: .overview, toggleTraceIfSame: true)
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         SBIcon(kind: .image, size: 11.5, color: .sbInk2)
                         Text(displayName)
                             .font(SBFont.rowName)
@@ -1517,11 +1544,13 @@ private struct UnusedImageItemRow: View {
                         .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                 }
             }
+            .frame(minHeight: 22)
+
             if let rel = vis.relation {
-                SBRelationTag(text: rel).padding(.leading, 16)
+                SBRelationTag(text: rel).padding(.leading, 17.5)
             }
         }
-        .sbImageCard(inUse: false, highlight: vis.highlight, hovering: hovering)
+        .sbListRow(dashedUnused: true, highlight: vis.highlight, hovering: hovering, verticalPadding: 4)
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .help(image.reference)
@@ -1541,22 +1570,21 @@ private struct UnusedImageItemRow: View {
     }
 }
 
-// MARK: - 29 pt Seam Ribbon: Signal Trace Bar ⇄ Monochrome Shapes Legend
+// MARK: - Conditional Signal Trace Bar (Visible Only While Tracing; Shapes Legend Lives in Header Popover)
 
 struct SeamTraceBar: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let trace = store.activeTrace {
+        if let trace = store.activeTrace {
+            HStack(spacing: 8) {
                 Circle().fill(Color.sbAccent).frame(width: 6.5, height: 6.5)
                     .accessibilityHidden(true)
-                Text("SIGNAL TRACE")
-                    .font(SBFont.sectionTitle)
-                    .foregroundStyle(Color.sbAccent)
+                SBSectionHeader("Signal Trace", color: .sbAccent)
                     .fixedSize()
+                SBTag(text: trace.origin.code)
                 Text(trace.originName)
-                    .font(SBFont.monoMedium)
+                    .font(SBFont.rowName)
                     .foregroundStyle(Color.sbInk)
                     .fixedSize()
 
@@ -1590,43 +1618,14 @@ struct SeamTraceBar: View {
                 Button("Clear trace") { store.clearTrace() }
                     .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
                     .fixedSize()
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 10) {
-                        Text("Shapes")
-                            .font(SBFont.sectionTitle)
-                            .foregroundStyle(Color.sbInk2)
-                            .fixedSize()
-                        ForEach(SBSwatchKind.allCases) { sw in
-                            SBShapeSwatch(kind: sw)
-                        }
-                    }
-                }
-                .scrollIndicators(.never)
-
-                Spacer(minLength: 6)
-
-                HStack(spacing: 7) {
-                    statusLegendItem(.ok, "up")
-                    statusLegendItem(.idle, "stopped")
-                    statusLegendItem(.bad, "fault")
-                    statusLegendItem(.warn, "degraded")
-                }
-                .fixedSize()
-
-                Button("Trace \(store.displayName(for: store.activeTarget))") {
-                    store.traceActiveResource()
-                }
-                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                .fixedSize()
             }
+            .padding(.horizontal, 12)
+            .frame(height: 29)
+            .background(Color.sbWell)
+            .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
+            .accessibilityIdentifier("switchboard.seamBar")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 29)
-        .background(Color.sbWell)
-        .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
-        .accessibilityIdentifier("switchboard.seamBar")
     }
 
     private func traceRelationPrefix(relation: String, name: String) -> String {
@@ -1639,14 +1638,5 @@ struct SeamTraceBar: View {
             return ""
         }
         return trimmed
-    }
-
-    private func statusLegendItem(_ kind: SBStatusKind, _ label: String) -> some View {
-        HStack(spacing: 3) {
-            SBStatusGlyph(status: kind, size: 8, decorative: true)
-            Text(label)
-                .font(SBFont.monoSmall)
-                .foregroundStyle(Color.sbInk2)
-        }
     }
 }
