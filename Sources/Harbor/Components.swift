@@ -243,9 +243,7 @@ struct SBFormSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased())
-                .font(SBFont.sectionTitle)
-                .foregroundStyle(Color.sbInk2)
+            SBSectionHeader(title)
                 .padding(.horizontal, 2)
             VStack(alignment: .leading, spacing: 9) {
                 content
@@ -255,7 +253,7 @@ struct SBFormSection<Content: View>: View {
             .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.sbBorder, lineWidth: 1)
+                    .strokeBorder(Color.sbHairline, lineWidth: 1)
             }
             if let footer, !footer.isEmpty {
                 Text(footer)

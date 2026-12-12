@@ -77,7 +77,7 @@ struct ContainerStatsView: View {
     private func metricCard(_ title: String, _ value: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(title.uppercased()).font(SBFont.sectionTitle).foregroundStyle(Color.sbInk2)
+                SBSectionHeader(title)
                 Spacer()
                 Text(sub).font(SBFont.monoSmall).foregroundStyle(Color.sbInk2)
             }
@@ -86,12 +86,12 @@ struct ContainerStatsView: View {
         .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1) }
     }
 
     private func chart(_ title: String, floor: Double, value: @escaping (Sample) -> Double) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(SBFont.sectionTitle).foregroundStyle(Color.sbInk2)
+            SBSectionHeader(title)
             Chart(samples) { sample in
                 AreaMark(x: .value("Time", sample.time), y: .value(title, value(sample)))
                     .foregroundStyle(Color.sbAccentSoft)
@@ -108,7 +108,7 @@ struct ContainerStatsView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1) }
     }
 
     private var memoryText: String {

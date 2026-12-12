@@ -4,50 +4,55 @@ import AppKit
 // Harbor Switchboard theme: monochrome neutral greys, one signal-orange accent, and muted status colors.
 // Every color token lives here; views never use literal Color or opacity values.
 // Contrast verified in both light and dark appearances:
-//   - Body & secondary text >= 4.79:1 against every surface (canvas, well, surface, hover, selected, soft banners).
-//   - Structural lines (sbDivider, sbBorder, sbWire, semantic lines) >= 3.16:1 against every background including
-//     hovered and selected rows in dark mode.
-//   - Selection (sbSelected) is a cool neutral grey clearly distinct from fault error tint (sbBadSoft).
+//   - Body & secondary text >= 4.6:1 against every surface (canvas, well, surface, hover, selected, controls, soft banners).
+//   - Structural hairlines and rails stay calm and quiet so content, status glyphs, faults, and ports lead visually.
+//   - Selection (sbSelected) is a cool neutral grey clearly distinct from fault error tint (sbBadSoft / sbBadSelected).
 
 extension Color {
     // MARK: Neutral Surfaces
     static let sbCanvas = Color(light: 0xF5F5F4, dark: 0x0E0E0F)
-    static let sbWell = Color(light: 0xEEEEEC, dark: 0x131315)
-    static let sbSurface = Color(light: 0xFFFFFF, dark: 0x19191B)
-    static let sbHover = Color(light: 0xEAEAE7, dark: 0x222226)
-    static let sbSelected = Color(light: 0xE7E8EC, dark: 0x24262B)
+    static let sbWell = Color(light: 0xEEEEEC, dark: 0x141416)
+    static let sbSurface = Color(light: 0xFFFFFF, dark: 0x19191C)
+    static let sbHover = Color(light: 0xEAEAE6, dark: 0x1F1F24)
+    static let sbSelected = Color(light: 0xE4E6EC, dark: 0x24262D)
+    static let sbControlFill = Color(light: 0x000000, lightAlpha: 0.055, dark: 0xFFFFFF, darkAlpha: 0.075)
+    static let sbControlHover = Color(light: 0x000000, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.13)
 
-    // MARK: Structural Lines (>= 3.16:1 against canvas, well, surface, hover, selected, and soft tints)
-    static let sbDivider = Color(light: 0x77777A, dark: 0x787882)
-    static let sbBorder = Color(light: 0x6E6E72, dark: 0x80808A)
-    static let sbWire = Color(light: 0x636368, dark: 0x8A8A94)
+    // MARK: Structural Lines (calm hairlines, rails, and borders)
+    static let sbHairline = Color(light: 0x000000, lightAlpha: 0.075, dark: 0xFFFFFF, darkAlpha: 0.075)
+    static let sbDivider = Color(light: 0x000000, lightAlpha: 0.12, dark: 0xFFFFFF, darkAlpha: 0.11)
+    static let sbRail = Color(light: 0x000000, lightAlpha: 0.22, dark: 0xFFFFFF, darkAlpha: 0.20)
+    static let sbBorder = Color(light: 0x000000, lightAlpha: 0.16, dark: 0xFFFFFF, darkAlpha: 0.16)
+    static let sbWire = Color(light: 0x000000, lightAlpha: 0.28, dark: 0xFFFFFF, darkAlpha: 0.28)
 
-    // MARK: Text Ink (>= 4.79:1 on all surfaces including selected)
+    // MARK: Text Ink (>= 4.6:1 on all surfaces including selected and controls)
     static let sbInk = Color(light: 0x18181B, dark: 0xEDEDED)
-    static let sbInk2 = Color(light: 0x4A4A52, dark: 0xB2B2B9)
+    static let sbInk2 = Color(light: 0x52525A, dark: 0xA2A2AC)
 
-    // MARK: Signal Orange Accent (primary actions, active trace, exec prompt)
+    // MARK: Signal Orange Accent (primary actions, published ports, active trace, exec prompt)
     static let sbAccent = Color(light: 0x9E3B00, dark: 0xFF885E)
     static let sbFill = Color(light: 0xC2470A, dark: 0xFF6A3D)
     static let sbOnFill = Color(light: 0xFFFFFF, dark: 0x140702)
-    static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.13)
-    static let sbAccentLine = Color(light: 0xA64408, dark: 0xDC714E)
+    static let sbAccentSoft = Color(light: 0xB84600, lightAlpha: 0.08, dark: 0xFF8157, darkAlpha: 0.12)
+    static let sbAccentLine = Color(light: 0xA64408, lightAlpha: 0.72, dark: 0xFF885E, darkAlpha: 0.65)
 
     // MARK: Muted Runtime Status Colors (live state only; fault tint never reused for selection)
     static let sbOk = Color(light: 0x166534, dark: 0x4ADE80)
     static let sbOkSoft = Color(light: 0x166534, lightAlpha: 0.08, dark: 0x4ADE80, darkAlpha: 0.11)
-    static let sbOkLine = Color(light: 0x246A3E, dark: 0x41B06C)
+    static let sbOkLine = Color(light: 0x246A3E, lightAlpha: 0.60, dark: 0x41B06C, darkAlpha: 0.55)
 
     static let sbWarn = Color(light: 0x7C470B, dark: 0xFACC15)
     static let sbWarnSoft = Color(light: 0x854D0E, lightAlpha: 0.08, dark: 0xFACC15, darkAlpha: 0.11)
-    static let sbWarnLine = Color(light: 0x805315, dark: 0xCEA91E)
+    static let sbWarnLine = Color(light: 0x805315, lightAlpha: 0.60, dark: 0xCEA91E, darkAlpha: 0.55)
 
     static let sbBad = Color(light: 0xB91C1C, dark: 0xF87171)
-    static let sbBadSoft = Color(light: 0xB91C1C, lightAlpha: 0.09, dark: 0xF87171, darkAlpha: 0.12)
-    static let sbBadLine = Color(light: 0xB42B2B, dark: 0xDD6A6A)
+    static let sbBadSoft = Color(light: 0xB91C1C, lightAlpha: 0.08, dark: 0xF87171, darkAlpha: 0.10)
+    static let sbBadSelected = Color(light: 0xB91C1C, lightAlpha: 0.13, dark: 0xF87171, darkAlpha: 0.16)
+    static let sbBadLine = Color(light: 0xB42B2B, lightAlpha: 0.62, dark: 0xF87171, darkAlpha: 0.55)
 
     // MARK: Elevation & Scrim
     static let sbShadow = Color(light: 0x000000, lightAlpha: 0.14, dark: 0x000000, darkAlpha: 0.56)
+    static let sbControlShadow = Color(light: 0x000000, lightAlpha: 0.08, dark: 0x000000, darkAlpha: 0.35)
     static let sbScrim = Color(light: 0x000000, lightAlpha: 0.24, dark: 0x000000, darkAlpha: 0.54)
 
     init(light: UInt32, lightAlpha: CGFloat = 1, dark: UInt32, darkAlpha: CGFloat = 1) {
@@ -75,14 +80,14 @@ extension NSColor {
     static let sbLogRuleNS = sbDynamic(light: 0x80807D, lightAlpha: 0.22, dark: 0x6E6E76, darkAlpha: 0.28)
 }
 
-// MARK: - Typography Scale (names 12–13 pt, secondary >= 11 pt)
+// MARK: - Typography Scale (SF Pro 13 pt medium resource names, mono 11 pt metadata, one small-caps sans header)
 
 enum SBFont {
     static let wordmark = Font.system(size: 13, weight: .semibold)
-    static let deckTitle = Font.system(size: 13, weight: .semibold, design: .monospaced)
-    static let name = Font.system(size: 12.5, weight: .medium, design: .monospaced)
-    static let nameBold = Font.system(size: 12.5, weight: .semibold, design: .monospaced)
-    static let rowName = Font.system(size: 12, weight: .medium, design: .monospaced)
+    static let deckTitle = Font.system(size: 13, weight: .semibold)
+    static let name = Font.system(size: 13, weight: .medium)
+    static let nameBold = Font.system(size: 13, weight: .semibold)
+    static let rowName = Font.system(size: 13, weight: .medium)
     static let body = Font.system(size: 12, weight: .regular)
     static let bodyMedium = Font.system(size: 12, weight: .medium)
     static let bodySemibold = Font.system(size: 12, weight: .semibold)
@@ -94,8 +99,28 @@ enum SBFont {
     static let monoSmallMedium = Font.system(size: 11, weight: .medium, design: .monospaced).monospacedDigit()
     static let secondary = Font.system(size: 11, weight: .regular)
     static let secondaryMedium = Font.system(size: 11, weight: .medium)
-    static let sectionTitle = Font.system(size: 11, weight: .semibold)
+    static let sectionTitle = Font.system(size: 11.5, weight: .semibold).lowercaseSmallCaps()
     static let tag = Font.system(size: 11, weight: .medium, design: .monospaced)
+}
+
+/// Unified small-caps sans style for every column and section header across Switchboard.
+struct SBSectionHeader: View {
+    let title: String
+    var color: Color = .sbInk2
+
+    init(_ title: String, color: Color = .sbInk2) {
+        self.title = title
+        self.color = color
+    }
+
+    var body: some View {
+        Text(title.lowercased())
+            .font(SBFont.sectionTitle)
+            .tracking(0.6)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .accessibilityLabel(title)
+    }
 }
 
 // MARK: - Status Glyph (Shape-Coded, Never Color Alone)
@@ -332,10 +357,10 @@ struct SBSparkline: View {
     }
 }
 
-// MARK: - Buttons, Segments, Pills, Tags, and Chips
+// MARK: - Buttons, Segments, Pills, Tags, and Inline Metadata Links
 
 struct SBButtonStyle: ButtonStyle {
-    enum Tone { case normal, primary, danger, plug }
+    enum Tone { case normal, primary, danger, plug, ghost }
     var tone: Tone = .normal
     var compact: Bool = false
     @Environment(\.isEnabled) private var enabled
@@ -353,11 +378,12 @@ struct SBButtonStyle: ButtonStyle {
 
         var body: some View {
             let isPlug = tone == .plug
+            let isGhost = tone == .ghost
             configuration.label
                 .font(isPlug ? SBFont.monoSmallMedium : (compact ? SBFont.buttonCompact : SBFont.button))
                 .foregroundStyle(foreground)
-                .padding(.leading, isPlug ? 7 : (compact ? 7 : 9))
-                .padding(.trailing, isPlug ? 8 : (compact ? 7 : 9))
+                .padding(.leading, isPlug ? 7 : (isGhost ? 5 : (compact ? 7 : 10)))
+                .padding(.trailing, isPlug ? 8 : (isGhost ? 5 : (compact ? 7 : 10)))
                 .frame(height: compact || isPlug ? 22 : 26)
                 .background {
                     if isPlug {
@@ -369,13 +395,13 @@ struct SBButtonStyle: ButtonStyle {
                 }
                 .overlay {
                     if isPlug {
-                        DPlugShape().strokeBorder(borderColor, lineWidth: 1)
-                    } else {
+                        DPlugShape().strokeBorder(hovering ? Color.sbAccent : Color.sbAccentLine, lineWidth: 1)
+                    } else if let border = borderColor {
                         RoundedRectangle(cornerRadius: compact ? 4 : 5, style: .continuous)
-                            .strokeBorder(borderColor, lineWidth: 1)
+                            .strokeBorder(border, lineWidth: 1)
                     }
                 }
-                .opacity(enabled ? (configuration.isPressed ? 0.88 : 1) : 0.42)
+                .opacity(enabled ? (configuration.isPressed ? 0.86 : 1) : 0.42)
                 .contentShape(.rect)
                 .onHover { hovering = $0 }
         }
@@ -385,6 +411,7 @@ struct SBButtonStyle: ButtonStyle {
             case .primary: .sbOnFill
             case .danger: .sbBad
             case .plug: .sbAccent
+            case .ghost: hovering ? .sbInk : .sbInk2
             case .normal: .sbInk
             }
         }
@@ -392,18 +419,22 @@ struct SBButtonStyle: ButtonStyle {
         private func background(pressed: Bool) -> Color {
             switch tone {
             case .primary: return .sbFill
-            case .danger: return hovering || pressed ? .sbBadSoft : .sbSurface
+            case .danger: return hovering || pressed ? .sbBadSelected : .sbBadSoft
             case .plug: return hovering || pressed ? .sbHover : .sbAccentSoft
-            case .normal: return hovering || pressed ? .sbHover : .sbSurface
+            case .ghost: return pressed ? .sbControlHover : (hovering ? .sbControlFill : .clear)
+            case .normal:
+                if compact {
+                    return hovering || pressed ? .sbControlHover : .sbControlFill
+                }
+                return hovering || pressed ? .sbHover : .sbSurface
             }
         }
 
-        private var borderColor: Color {
+        private var borderColor: Color? {
             switch tone {
-            case .primary: return .sbFill
-            case .danger: return .sbBadLine
-            case .plug: return hovering ? .sbAccent : .sbAccentLine
-            case .normal: return hovering ? .sbInk2 : .sbWire
+            case .primary, .plug, .ghost: return nil
+            case .danger: return compact ? nil : .sbBadLine
+            case .normal: return compact ? nil : (hovering ? .sbWire : .sbBorder)
             }
         }
     }
@@ -422,13 +453,11 @@ struct SBSegmentButton: View {
                 .foregroundStyle(active || hovering ? Color.sbInk : Color.sbInk2)
                 .padding(.horizontal, 8)
                 .frame(height: 22)
-                .background(active ? Color.sbSurface : Color.clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .overlay {
-                    if active {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color.sbWire, lineWidth: 1)
-                    }
-                }
+                .background(
+                    active ? Color.sbSurface : (hovering ? Color.sbControlFill : Color.clear),
+                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                )
+                .shadow(color: active ? Color.sbControlShadow : .clear, radius: 1, y: 0.5)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -451,12 +480,9 @@ struct SBPillButton<Label: View>: View {
                 .padding(.horizontal, 9)
                 .frame(height: 24)
                 .background(
-                    active ? Color.sbAccentSoft : (hovering ? Color.sbHover : Color.sbSurface),
+                    active ? Color.sbAccentSoft : (hovering ? Color.sbControlHover : Color.sbControlFill),
                     in: Capsule()
                 )
-                .overlay {
-                    Capsule().strokeBorder(active ? Color.sbAccent : Color.sbWire, lineWidth: 1)
-                }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -465,7 +491,7 @@ struct SBPillButton<Label: View>: View {
     }
 }
 
-/// Compact monospace kind code (`CTR`, `NET`, `VOL`, `IMG`, `CLU`, `CP`, `WK`, `VM`, `ENG`, `BLD`, `DNS`, `REG`).
+/// Borderless compact monospace kind code used in Deck header, pinned Deck tabs, Trace bar, Fault strip, and ⌘K results.
 struct SBTag: View {
     let text: String
     var body: some View {
@@ -473,36 +499,51 @@ struct SBTag: View {
             .font(SBFont.tag)
             .foregroundStyle(Color.sbInk2)
             .padding(.horizontal, 5)
-            .frame(height: 17)
-            .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Color.sbBorder, lineWidth: 1)
-            }
+            .frame(height: 16)
+            .background(Color.sbControlFill, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
             .fixedSize()
     }
 }
 
-/// Non-overlapping Signal Trace relationship badge placed in a dedicated sub-row beneath the resource name.
+/// Borderless Signal Trace relationship badge placed quietly on traced rows.
 struct SBRelationTag: View {
     let text: String
     var body: some View {
         Text("↳ " + text)
             .font(SBFont.monoSmallMedium)
             .foregroundStyle(Color.sbAccent)
-            .padding(.horizontal, 6)
-            .frame(height: 18)
+            .padding(.horizontal, 5)
+            .frame(height: 17)
             .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .strokeBorder(Color.sbAccentLine, lineWidth: 1)
-            }
             .fixedSize()
+    }
+}
+
+/// Borderless quiet secondary-grey inline link for volume mounts, images, and DNS aliases on a container's second line.
+struct SBInlineMetaLink: View {
+    let text: String
+    var truncation: Text.TruncationMode = .tail
+    let action: () -> Void
+    @ViewState<Bool> private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(SBFont.monoSmall)
+                .foregroundStyle(hovering ? Color.sbInk : Color.sbInk2)
+                .underline(hovering)
+                .lineLimit(1)
+                .truncationMode(truncation)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
 enum SBMicroChipKind { case plain, volume, image, dns }
 
+/// Borderless soft-filled interactive chip for Trace links and Exec quick probes.
 struct SBMicroChip<Label: View>: View {
     var kind: SBMicroChipKind = .plain
     let action: () -> Void
@@ -514,48 +555,16 @@ struct SBMicroChip<Label: View>: View {
             label()
                 .font(SBFont.monoSmall)
                 .foregroundStyle(hovering ? Color.sbInk : Color.sbInk2)
-                .padding(.horizontal, kind == .volume ? 7 : 6)
+                .padding(.horizontal, 6)
                 .frame(height: 20)
-                .background(chipBackground)
-                .overlay(chipOverlay)
+                .background(
+                    hovering ? Color.sbControlHover : Color.sbControlFill,
+                    in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                )
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-    }
-
-    @ViewBuilder
-    private var chipBackground: some View {
-        switch kind {
-        case .volume:
-            Capsule().fill(Color.sbWell)
-        case .image:
-            ZStack {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color.sbSurface)
-                    .overlay { RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(Color.sbWire, lineWidth: 1) }
-                    .offset(x: 2, y: 2)
-                RoundedRectangle(cornerRadius: 2, style: .continuous).fill(Color.sbWell)
-            }
-        case .dns, .plain:
-            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.sbWell)
-        }
-    }
-
-    @ViewBuilder
-    private var chipOverlay: some View {
-        let strokeColor: Color = hovering ? .sbInk : .sbWire
-        switch kind {
-        case .volume:
-            Capsule().strokeBorder(strokeColor, lineWidth: 1)
-        case .dns:
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(strokeColor, style: StrokeStyle(lineWidth: 1, dash: [1.5, 2]))
-        case .image:
-            RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(strokeColor, lineWidth: 1)
-        case .plain:
-            RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(strokeColor, lineWidth: 1)
-        }
     }
 }
 
@@ -578,6 +587,76 @@ private func sbCardEdge(highlight: SBHighlightState, hovering: Bool, faulted: Bo
 }
 
 extension View {
+    /// Borderless segmented control track matching the Switchboard calm grammar.
+    func sbSegmentedTrack() -> some View {
+        self
+            .padding(2)
+            .background(Color.sbControlFill, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    /// Calm box-free row surface for Columns 01, 02, and 03.
+    /// - Resting: transparent (separated from siblings by spacing and faint hairlines).
+    /// - Hover and selection: background fill only (no heavy outline).
+    /// - Faults: soft fault fill + 3 pt fault-colored left status bar.
+    /// - Active trace: soft accent fill + thin accent left bar.
+    /// - Unused volumes and unused images (`dashedUnused: true`): single calm dashed outline.
+    func sbListRow(
+        faulted: Bool = false,
+        dashedUnused: Bool = false,
+        highlight: SBHighlightState,
+        hovering: Bool,
+        verticalPadding: CGFloat = 5
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        let isFault = faulted || highlight == .faulted
+        let bg: Color = if isFault {
+            (highlight.isSelectedStyle || hovering) ? .sbBadSelected : .sbBadSoft
+        } else if highlight == .tracedOrigin || highlight == .traced {
+            .sbAccentSoft
+        } else if highlight == .selected {
+            .sbSelected
+        } else if hovering {
+            .sbHover
+        } else {
+            .clear
+        }
+        let barColor: Color? = if isFault {
+            .sbBad
+        } else if highlight == .tracedOrigin {
+            .sbAccent
+        } else if highlight == .traced {
+            .sbAccentLine
+        } else {
+            nil
+        }
+        let barWidth: CGFloat = isFault ? 3 : (highlight == .tracedOrigin ? 3 : 2)
+        let dashedColor: Color = if highlight == .tracedOrigin {
+            .sbAccent
+        } else if highlight == .traced {
+            .sbAccentLine
+        } else if hovering || highlight == .selected {
+            .sbWire
+        } else {
+            .sbBorder
+        }
+        return self
+            .padding(.leading, 9)
+            .padding(.trailing, 7)
+            .padding(.vertical, verticalPadding)
+            .background(bg, in: shape)
+            .overlay(alignment: .leading) {
+                if let barColor {
+                    Rectangle().fill(barColor).frame(width: barWidth)
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                if dashedUnused {
+                    shape.strokeBorder(dashedColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+            }
+    }
+
     /// Square-cornered container row (`3 pt` radius; solid when running, dashed when stopped).
     func sbContainerCard(running: Bool, faulted: Bool = false, highlight: SBHighlightState, hovering: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
@@ -709,44 +788,18 @@ extension View {
             }
     }
 
-    /// Host tile in the Host Fabric popover (`engine` double endcaps, `builder` top-left corner bracket, `dns`/`reg` dotted).
+    /// Calm host tile in the Host Fabric popover (soft well fill; thin accent bar when highlighted).
     func sbHostTile(kind: SBIconKind, highlighted: Bool) -> some View {
-        let radius: CGFloat = (kind == .dns || kind == .registry) ? 3 : 2
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let edge: Color = highlighted ? .sbAccent : .sbWire
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         return self
-            .padding(.horizontal, 9).padding(.vertical, 7)
-            .background(Color.sbSurface, in: shape)
-            .overlay {
-                if kind == .engine {
-                    HStack {
-                        Rectangle().fill(edge).frame(width: 3)
-                        Spacer()
-                        Rectangle().fill(edge).frame(width: 3)
-                    }
-                    .clipShape(shape)
-                } else if kind == .builder {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            Rectangle().fill(edge).frame(width: 14, height: 3)
-                            Spacer()
-                        }
-                        HStack(spacing: 0) {
-                            Rectangle().fill(edge).frame(width: 3, height: 11)
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .clipShape(shape)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(highlighted ? Color.sbAccentSoft : Color.sbWell, in: shape)
+            .overlay(alignment: .leading) {
+                if highlighted {
+                    Rectangle().fill(Color.sbAccent).frame(width: 3)
                 }
             }
-            .overlay {
-                if kind == .dns || kind == .registry {
-                    shape.strokeBorder(edge, style: StrokeStyle(lineWidth: 1, dash: [1.5, 2]))
-                } else {
-                    shape.strokeBorder(edge, lineWidth: 1)
-                }
-            }
+            .clipShape(shape)
     }
 }
 

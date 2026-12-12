@@ -128,15 +128,13 @@ struct CatalogModalView: View {
                         }
                         if !ops.isEmpty {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(group.uppercased())
-                                    .font(SBFont.sectionTitle)
-                                    .foregroundStyle(Color.sbInk2)
+                                SBSectionHeader(group)
                                     .padding(.horizontal, 6).padding(.bottom, 2)
                                 ForEach(ops) { CatalogRow(operation: $0) }
                             }
                             .padding(8)
                             .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbBorder, lineWidth: 1) }
+                            .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.sbHairline, lineWidth: 1) }
                         }
                     }
                 }
@@ -206,7 +204,7 @@ struct NativeOperationSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    Text("ARGUMENTS").font(SBFont.sectionTitle).foregroundStyle(Color.sbInk2)
+                    SBSectionHeader("Arguments")
                     Spacer()
                     helpBadge
                 }
