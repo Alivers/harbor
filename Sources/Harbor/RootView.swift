@@ -207,7 +207,7 @@ private struct SwitchboardModalOverlay: View {
             closeButtonFocused = true
             if case .settings = route {
                 clearFieldEditorSelection()
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.sleep(for: .milliseconds(60))
                 if case .settings = store.sheet, store.confirmation == nil {
                     clearFieldEditorSelection()
                 }
@@ -216,8 +216,8 @@ private struct SwitchboardModalOverlay: View {
     }
 
     private func clearFieldEditorSelection() {
-        guard let window = NSApp.keyWindow else { return }
-        if window.firstResponder is NSTextView {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: \.isVisible) else { return }
+        if window.firstResponder is NSTextView || window.firstResponder is NSTextField {
             window.makeFirstResponder(window.contentView)
         }
     }
