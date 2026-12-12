@@ -853,21 +853,18 @@ private struct ClusterCardView: View {
                 }
                 .frame(minHeight: 22)
 
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     Text(cluster.stateText)
                         .font(SBFont.monoSmall)
                         .foregroundStyle(stateColor)
                         .lineLimit(1)
                         .fixedSize()
-                    ForEach(headerMetaParts, id: \.self) { part in
-                        Text("·")
-                            .font(SBFont.monoSmall)
-                            .foregroundStyle(Color.sbInk2)
-                            .accessibilityHidden(true)
-                        Text(part)
+                    if !headerMetaParts.isEmpty {
+                        Text(" · " + headerMetaParts.joined(separator: " · "))
                             .font(SBFont.monoSmall)
                             .foregroundStyle(Color.sbInk2)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                     Spacer(minLength: 0)
                 }
