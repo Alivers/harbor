@@ -298,7 +298,7 @@ struct SBFormTextField: View {
     }
 
     var body: some View {
-        TextField(prompt, text: $text, prompt: Text(prompt))
+        TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(Color.sbPlaceholder))
             .textFieldStyle(.plain)
             .font(monospaced ? SBFont.mono : SBFont.body)
             .foregroundStyle(Color.sbInk)
@@ -308,7 +308,7 @@ struct SBFormTextField: View {
             .background(Color.sbSurface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Color.sbWire, lineWidth: 1)
+                    .strokeBorder(Color.sbBorder, lineWidth: 1)
             }
     }
 }

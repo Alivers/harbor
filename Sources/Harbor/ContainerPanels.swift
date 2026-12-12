@@ -9,17 +9,20 @@ struct ContainerStatsView: View {
     let targetID: String
     let targetName: String
     let running: Bool
+    let isClusterNode: Bool
 
     init(container: ContainerRow) {
         self.targetID = container.id
         self.targetName = container.name
         self.running = container.running
+        self.isClusterNode = false
     }
 
-    init(id: String, name: String, running: Bool) {
+    init(id: String, name: String, running: Bool, isClusterNode: Bool = false) {
         self.targetID = id
         self.targetName = name
         self.running = running
+        self.isClusterNode = isClusterNode
     }
 
     struct Sample: Identifiable {
@@ -37,7 +40,9 @@ struct ContainerStatsView: View {
     var body: some View {
         Group {
             if !running {
-                Text("Start \(targetName) to see live CPU, memory, and network metrics.")
+                Text(isClusterNode
+                     ? "\(targetName) is stopped. Live stats are available while this cluster node is running."
+                     : "Start \(targetName) to see live CPU, memory, and network metrics.")
                     .font(SBFont.body)
                     .foregroundStyle(Color.sbInk2)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -200,7 +205,33 @@ struct ContainerFilesView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if loading && entries.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
+                    Spacer(minLength: 0)
+                } else if entries.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.sbInk2)
+                            .accessibilityHidden(true)
+                        Text("Empty folder · drop files here or click Upload… to copy into \(path)")
+                            .font(SBFont.secondary)
+                            .foregroundStyle(Color.sbInk2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 9)
+                    .background(dropTargeted ? Color.sbAccentSoft : Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay {
+                        if dropTargeted {
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .strokeBorder(Color.sbAccentLine, lineWidth: 1)
+                        }
+                    }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        store.upload(urls, to: path, in: container); return true
+                    } isTargeted: { dropTargeted = $0 }
+                    Spacer(minLength: 0)
                 } else {
                     SelectableRows(items: entries, selection: $selection, rowHeight: 26, onOpen: open, onDelete: nil) { entry in
                         HStack(spacing: 8) {
@@ -221,18 +252,13 @@ struct ContainerFilesView: View {
                         if let entry = chosen.first {
                             if entry.isDirectory { Button("Open") { go(ContainerFiles.join(path, entry.name)) } }
                             Button("Download…") { store.download(ContainerFiles.join(path, entry.name), from: container) }
-                            Button("Copy Path") { store.copy(ContainerFiles.join(path, entry.name)) }
+                            Button("Copy path") { store.copy(ContainerFiles.join(path, entry.name)) }
                         }
                     }
                     .background(Color.sbWell, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(dropTargeted ? Color.sbAccent : Color.sbBorder, lineWidth: dropTargeted ? 1.5 : 1)
-                    }
-                    .overlay {
-                        if entries.isEmpty && !loading {
-                            Text("Empty folder").font(SBFont.secondary).foregroundStyle(Color.sbInk2)
-                        }
+                            .strokeBorder(dropTargeted ? Color.sbAccent : Color.sbHairline, lineWidth: dropTargeted ? 1.5 : 1)
                     }
                     .dropDestination(for: URL.self) { urls, _ in
                         store.upload(urls, to: path, in: container); return true

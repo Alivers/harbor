@@ -28,6 +28,7 @@ extension Color {
     // MARK: Text Ink (>= 4.6:1 on all surfaces including selected and controls)
     static let sbInk = Color(light: 0x18181B, dark: 0xEDEDED)
     static let sbInk2 = Color(light: 0x52525A, dark: 0xA2A2AC)
+    static let sbPlaceholder = Color(light: 0x8A8A94, dark: 0x6E6E78)
 
     // MARK: Signal Orange Accent (primary actions, published ports, active trace, exec prompt)
     static let sbAccent = Color(light: 0x9E3B00, dark: 0xFF885E)
@@ -665,17 +666,42 @@ extension View {
     }
 }
 
-/// Wrapping horizontal layout for connected neighbor pills.
+/// Renders CLI preview tokens so flags (`--publish`) and placeholders (`<context-dir>`) wrap strictly at token boundaries.
+struct SBCommandTokensView: View {
+    let tokens: [String]
+    var color: Color = .sbInk2
+    var prefix: String = "$"
+
+    var body: some View {
+        let allTokens = prefix.isEmpty ? tokens : [prefix] + tokens
+        FlowWrap(spacing: 5, rowSpacing: 2) {
+            ForEach(Array(allTokens.enumerated()), id: \.offset) { idx, token in
+                Text(token)
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(idx == 0 && !prefix.isEmpty ? Color.sbAccent : color)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(allTokens.joined(separator: " "))
+    }
+}
+
+/// Wrapping horizontal layout for connected neighbor pills and atomic CLI tokens.
 struct FlowWrap: Layout {
     var spacing: CGFloat = 5
+    var rowSpacing: CGFloat? = nil
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxW = proposal.width ?? 400
+        let vGap = rowSpacing ?? spacing
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0
         for view in subviews {
-            let s = view.sizeThatFits(.unspecified)
+            let raw = view.sizeThatFits(.unspecified)
+            let s = CGSize(width: min(raw.width, maxW), height: raw.height)
             if x > 0 && x + s.width > maxW {
-                x = 0; y += rowH + spacing; rowH = 0
+                x = 0; y += rowH + vGap; rowH = 0
             }
             rowH = max(rowH, s.height)
             x += s.width + spacing
@@ -684,11 +710,14 @@ struct FlowWrap: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let maxW = bounds.width
+        let vGap = rowSpacing ?? spacing
         var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
         for view in subviews {
-            let s = view.sizeThatFits(.unspecified)
+            let raw = view.sizeThatFits(.unspecified)
+            let s = CGSize(width: min(raw.width, maxW), height: raw.height)
             if x > bounds.minX && x + s.width > bounds.maxX {
-                x = bounds.minX; y += rowH + spacing; rowH = 0
+                x = bounds.minX; y += rowH + vGap; rowH = 0
             }
             view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             rowH = max(rowH, s.height)

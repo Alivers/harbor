@@ -32,38 +32,46 @@ struct OperationTile: View {
 
     var body: some View {
         Button { store.present(.operation(NativeRequest(operation))) } label: {
-            HStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 Image(systemName: operation.symbol)
                     .font(.system(size: 12))
                     .foregroundStyle(operation.destructive ? Color.sbBad : Color.sbAccent)
                     .frame(width: 18)
+                    .padding(.top, 2)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(operation.title)
                         .font(SBFont.bodySemibold)
                         .foregroundStyle(Color.sbInk)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("container " + operation.id)
                         .font(SBFont.monoSmall)
                         .foregroundStyle(Color.sbInk2)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
                 if operation.admin {
                     Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
+                        .padding(.top, 2)
                         .help("Asks for an administrator password in Terminal")
                         .accessibilityLabel("Runs with administrator privileges in Terminal")
                 } else if operation.terminal {
                     Image(systemName: "arrow.up.forward.app").font(.system(size: 11)).foregroundStyle(Color.sbInk2)
+                        .padding(.top, 2)
                         .help("Opens in Terminal")
                         .accessibilityLabel("Opens in Terminal")
                 }
             }
             .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(hovering ? Color.sbHover : Color.sbSurface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(hovering ? Color.sbInk : Color.sbWire, lineWidth: 1)
+                    .strokeBorder(hovering ? Color.sbBorder : Color.sbHairline, lineWidth: 1)
             }
             .contentShape(.rect)
         }
@@ -233,7 +241,7 @@ struct NativeOperationSheet: View {
             OutputPanel(text: help, source: operation.id, followsEnd: false, placeholder: "Reading local help…", showLineChrome: false)
 
             HStack(spacing: 8) {
-                Button("Copy Command", action: copyCommand)
+                Button("Copy command", action: copyCommand)
                     .buttonStyle(SBButtonStyle(tone: .normal))
                 Spacer()
                 Button("Cancel", role: .cancel) { store.dismissSheet() }
