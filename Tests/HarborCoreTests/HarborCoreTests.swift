@@ -1000,6 +1000,105 @@ final class HarborCoreTests {
         XCTAssertNil(SwitchboardDropdownSelection.clamp(1, count: 0))
         XCTAssertNil(SwitchboardDropdownSelection.clamp(nil, count: 3))
     }
+    func testSwitchboardFollowUpHelpers() throws {
+        // 1) VM metadata matches container/node "N CPU · mem" format.
+        let runningVM = MachineRecord(name: "ubuntu-dev", state: "running", ip: "192.168.67.5", cpus: "4", memory: "4 GB")
+        XCTAssertEqual(runningVM.metaSummary, "4 CPU · 4 GB · .5")
+        let stoppedVM = MachineRecord(name: "fedora-arm", state: "stopped", ip: "", cpus: "2", memory: "2 GB")
+        XCTAssertEqual(stoppedVM.metaSummary, "2 CPU · 2 GB · stopped")
+        let suffixedVM = MachineRecord(name: "legacy", state: "stopped", cpus: "4c", memory: "8 GB")
+        XCTAssertEqual(suffixedVM.metaSummary, "4 CPU · 8 GB · stopped")
+
+        // 2) Deck tab availability per resource kind (no Files on 1.7.1 cluster nodes; no unusable tabs on volumes/images/networks/engine/VMs).
+        XCTAssertEqual(SwitchboardResourceID.container("web").supportedDeckTabs, [.logsExec, .overview, .stats, .files, .inspect])
+        XCTAssertEqual(SwitchboardResourceID.clusterNode(cluster: "dev", node: "dev-worker-1").supportedDeckTabs, [.logsExec, .overview, .stats, .inspect])
+        XCTAssertFalse(SwitchboardResourceID.clusterNode(cluster: "dev", node: "dev-worker-1").supportedDeckTabs.contains(.files))
+        XCTAssertEqual(SwitchboardResourceID.cluster("dev").supportedDeckTabs, [.logsExec, .overview, .inspect])
+        XCTAssertEqual(SwitchboardResourceID.machine("ubuntu").supportedDeckTabs, [.logsExec, .overview, .inspect])
+        XCTAssertEqual(SwitchboardResourceID.engine.supportedDeckTabs, [.logsExec, .overview, .inspect])
+        XCTAssertEqual(SwitchboardResourceID.builder.supportedDeckTabs, [.logsExec, .overview, .inspect])
+        for storageOrNet in [SwitchboardResourceID.volume("pgdata"), .image("postgres:17"), .unusedImages, .network("default"), .dns, .registry("ghcr.io")] {
+            XCTAssertEqual(storageOrNet.supportedDeckTabs, [.overview, .inspect])
+        }
+
+        // 3) Relation-first readable labels for Overview and Trace chips (never backwards or doubled).
+        XCTAssertEqual(SwitchboardTrace.Link(id: .container("postgres"), name: "postgres", relation: "mounted by").readableLabel, "mounted by postgres")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .network("default"), name: "default", relation: "on default").readableLabel, "network default")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .dns, name: "container.local", relation: "api.container.local").readableLabel, "alias api.container.local")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .image("web-api:dev"), name: "web-api:dev", relation: "from image").readableLabel, "image web-api:dev")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .container("caddy-proxy"), name: "caddy-proxy", relation: "shares app-config").readableLabel, "shares app-config with caddy-proxy")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .container("postgres"), name: "postgres", relation: "uses postgres (DATABASE_URL)").readableLabel, "uses postgres (DATABASE_URL)")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .container("web-api"), name: "web-api", relation: "used by web-api").readableLabel, "used by web-api")
+        XCTAssertEqual(SwitchboardTrace.Link(id: .engine, name: "engine", relation: "engine").readableLabel, "engine")
+
+        // 4) Exec availability & context-accurate unavailable messages.
+        let engineExec = SwitchboardExecStatus.evaluate(target: .engine, engineRunning: true)
+        XCTAssertFalse(engineExec.available)
+        XCTAssertTrue(engineExec.unavailableMessage.lowercased().contains("not available for the engine"))
+        XCTAssertFalse(engineExec.unavailableMessage.lowercased().contains("start this resource"))
+        let runningNodeExec = SwitchboardExecStatus.evaluate(target: .clusterNode(cluster: "dev", node: "dev-worker-1"), engineRunning: true, nodeRunning: true)
+        XCTAssertTrue(runningNodeExec.available)
+        let stoppedNodeExec = SwitchboardExecStatus.evaluate(target: .clusterNode(cluster: "dev", node: "dev-worker-2"), engineRunning: true, nodeRunning: false)
+        XCTAssertFalse(stoppedNodeExec.available)
+        XCTAssertTrue(stoppedNodeExec.unavailableMessage.contains("dev"))
+        XCTAssertFalse(stoppedNodeExec.unavailableMessage.lowercased().contains("start this resource"))
+        let stoppedCtrExec = SwitchboardExecStatus.evaluate(target: .container("db-migrate"), engineRunning: true, containerRunning: false)
+        XCTAssertFalse(stoppedCtrExec.available)
+        XCTAssertTrue(stoppedCtrExec.unavailableMessage.lowercased().contains("start this container"))
+        let stoppedEngineExec = SwitchboardExecStatus.evaluate(target: .container("web"), engineRunning: false, containerRunning: true)
+        XCTAssertFalse(stoppedEngineExec.available)
+
+        // 5) Engine-stopped fault offers Details only (single primary Start engine stays in setup card).
+        let stoppedFaults = SwitchboardFault.detect(
+            engineRunning: false, engineInstalled: true, engineStopReason: nil, unsupportedVersion: nil,
+            containers: [], clusters: [], containerError: nil, imageError: nil
+        )
+        XCTAssertEqual(stoppedFaults.count, 1)
+        XCTAssertEqual(stoppedFaults[0].primaryLabel, "Details")
+        XCTAssertEqual(stoppedFaults[0].primaryAction, .openEngineModal)
+        XCTAssertNil(stoppedFaults[0].secondaryLabel)
+
+        // 6) Run draft preview tokens match executed argv exactly and include all populated fields without fabricating empty ones.
+        let emptyDraft = SwitchboardRunDraft()
+        XCTAssertNotNil(emptyDraft.problem)
+        XCTAssertEqual(emptyDraft.previewTokens().last, "<image>")
+        XCTAssertFalse(emptyDraft.previewTokens().contains("nginx:alpine"))
+
+        let fullDraft = SwitchboardRunDraft(
+            image: "nginx:alpine",
+            name: "edge-proxy",
+            hostPort: "8080",
+            containerPort: "80",
+            network: "backend",
+            volume: "app-config:/etc/app:ro",
+            cpus: "2",
+            memory: "512m",
+            env: "NODE_ENV=development, LOG_LEVEL=debug"
+        )
+        XCTAssertNil(fullDraft.problem)
+        let exactArgs = try fullDraft.runArguments()
+        XCTAssertEqual(fullDraft.previewTokens(), ["container"] + exactArgs.map(Command.quote))
+        XCTAssertTrue(exactArgs.contains("--name") && exactArgs.contains("edge-proxy"))
+        XCTAssertTrue(exactArgs.contains("--publish") && exactArgs.contains("8080:80"))
+        XCTAssertTrue(exactArgs.contains("--volume") && exactArgs.contains("app-config:/etc/app:ro"))
+        XCTAssertTrue(exactArgs.contains("--env") && exactArgs.contains("NODE_ENV=development") && exactArgs.contains("LOG_LEVEL=debug"))
+        XCTAssertTrue(exactArgs.contains("--network") && exactArgs.contains("backend"))
+        XCTAssertTrue(exactArgs.contains("--cpus") && exactArgs.contains("2"))
+        XCTAssertTrue(exactArgs.contains("--memory") && exactArgs.contains("512m"))
+
+        // Build draft keeps placeholders atomic (no unrequested quotes).
+        let emptyBuild = SwitchboardBuildDraft()
+        XCTAssertEqual(emptyBuild.previewTokens(), ["container", "build", "--progress", "plain", "<context-dir>"])
+
+        // Command token splitter keeps flags and quoted strings intact.
+        let splitTokens = SwitchboardCommandTokens.split("container run --publish 8080:80 --env 'TOKEN=$(rm -rf /)' nginx")
+        XCTAssertEqual(splitTokens, ["container", "run", "--publish", "8080:80", "--env", "'TOKEN=$(rm -rf /)'", "nginx"])
+
+        // 7) Trace bar layout fits chips without clipping and reserves room for "+N more".
+        XCTAssertEqual(SwitchboardTraceBarLayout.visibleCount(itemWidths: [80, 90, 70], availableWidth: 300), 3)
+        XCTAssertEqual(SwitchboardTraceBarLayout.visibleCount(itemWidths: [80, 90, 70, 110], availableWidth: 260, moreChipWidth: 66, spacing: 5), 2)
+        XCTAssertEqual(SwitchboardTraceBarLayout.visibleCount(itemWidths: [200, 200], availableWidth: 100, moreChipWidth: 66, spacing: 5), 0)
+    }
 }
 
 final class Chunks: @unchecked Sendable {
@@ -1066,6 +1165,7 @@ func XCTAssertNoThrow<T>(_ expression: @autoclosure () throws -> T) {
         try suite.testSwitchboardRunPortsAndEmptyKubeconfig()
         try suite.testSwitchboardReviewEdgeCases()
         try suite.testSwitchboardOfflineResetPollTiersAndDropdownSelection()
-        print("PASS: 38 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig, switchboard review edge cases, switchboard offline reset / poll tiers / dropdown selection")
+        try suite.testSwitchboardFollowUpHelpers()
+        print("PASS: 39 checks — native JSON, registry ports, image references, native CLI path, tokenizer, command catalog, scoped help, literal arguments, details and stats, run form flags, build/network/volume forms, container files, text tables, aliases, partial image lists and commit, Kubernetes clusters, cluster list JSON, container DNS defaults, release versions, shell quoting, installer source, Terminal script, large output, streaming output, output limit, raised output limit, errors, timeout, cancellation, spatial topology and sandbox takeover, command deck parser, switchboard resource parsers, switchboard trace and faults, switchboard container fault rule, switchboard command parser and node lifecycle guard, switchboard destructive and interactive CLI guards, switchboard run ports and empty kubeconfig, switchboard review edge cases, switchboard offline reset / poll tiers / dropdown selection, switchboard follow-up helpers (VM meta, deck tabs, trace labels, exec status, run/build drafts, command tokens, trace bar layout)")
     }
 }

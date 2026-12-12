@@ -237,7 +237,11 @@ public struct MachineRecord: Identifiable, Hashable, Sendable {
 
     public var metaSummary: String {
         var parts: [String] = []
-        if !cpus.isEmpty { parts.append(cpus.hasSuffix("c") ? cpus : "\(cpus)c") }
+        if !cpus.isEmpty {
+            let raw = cpus.trimmingCharacters(in: .whitespaces)
+            let clean = raw.hasSuffix("c") ? String(raw.dropLast()) : raw
+            parts.append(clean.contains("CPU") ? clean : "\(clean) CPU")
+        }
         if !memory.isEmpty { parts.append(memory) }
         if running, !ip.isEmpty {
             let short = ip.split(separator: ".").last.map { ".\($0)" } ?? ip
@@ -538,6 +542,31 @@ public enum SwitchboardResourceID: Hashable, Sendable, Identifiable {
         case .dns, .registry, .network, .volume, .image, .unusedImages: false
         }
     }
+
+    /// Deck sub-tabs supported by this resource kind in Apple Container 1.7.1.
+    public var supportedDeckTabs: [SwitchboardDeckTab] {
+        switch self {
+        case .container:
+            return [.logsExec, .overview, .stats, .files, .inspect]
+        case .clusterNode:
+            // Apple Container 1.7.1 cluster nodes support logs, stats, inspect, and shell only (no files).
+            return [.logsExec, .overview, .stats, .inspect]
+        case .cluster, .machine, .engine, .builder:
+            return [.logsExec, .overview, .inspect]
+        case .volume, .image, .unusedImages, .network, .dns, .registry:
+            return [.overview, .inspect]
+        }
+    }
+}
+
+/// Sub-tabs inside Resource mode of the bottom Workbench Deck.
+public enum SwitchboardDeckTab: String, CaseIterable, Identifiable, Sendable {
+    case logsExec = "Logs + Exec"
+    case overview = "Overview"
+    case stats = "Stats"
+    case files = "Files"
+    case inspect = "Inspect"
+    public var id: String { rawValue }
 }
 
 /// Mount usage for a named volume, rendered in hover tooltips, selection, and Signal Trace (not as a second pill line).
@@ -648,6 +677,53 @@ public enum SwitchboardTrace {
         public init(id: SwitchboardResourceID, name: String, relation: String) {
             self.id = id; self.name = name; self.relation = relation
         }
+
+        /// Relation-first readable segments so Overview and Trace chips never read backwards or double resource names.
+        public var readableParts: (prefix: String, target: String, suffix: String) {
+            let rel = relation.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rel.isEmpty else { return ("", name, "") }
+
+            if rel.caseInsensitiveCompare("on \(name)") == .orderedSame {
+                return ("network", name, "")
+            }
+            if rel.caseInsensitiveCompare("from image") == .orderedSame {
+                return ("image", name, "")
+            }
+            if case .dns = id,
+               rel.caseInsensitiveCompare("serves DNS") != .orderedSame,
+               rel.caseInsensitiveCompare("engine") != .orderedSame,
+               !rel.lowercased().hasPrefix("resolves ") {
+                return ("alias", rel, "")
+            }
+            if rel.lowercased().hasPrefix("shares ") {
+                return ("\(rel) with", name, "")
+            }
+            if rel.lowercased().hasPrefix("net ") {
+                let netName = String(rel.dropFirst(4))
+                return ("on \(netName) ·", name, "")
+            }
+            for verb in ["uses", "needs"] {
+                let lead = "\(verb) \(name) ("
+                if rel.lowercased().hasPrefix(lead.lowercased()) {
+                    let tail = String(rel.dropFirst(lead.count - 1))
+                    return (verb, name, tail)
+                }
+            }
+            let suffix = " " + name
+            if rel.lowercased().hasSuffix(suffix.lowercased()) {
+                let prefix = String(rel.dropLast(suffix.count))
+                return (prefix, name, "")
+            }
+            if rel.caseInsensitiveCompare(name) == .orderedSame {
+                return ("", name, "")
+            }
+            return (rel, name, "")
+        }
+
+        public var readableLabel: String {
+            let parts = readableParts
+            return [parts.prefix, parts.target, parts.suffix].filter { !$0.isEmpty }.joined(separator: " ")
+        }
     }
 
     public struct Result: Equatable, Sendable {
@@ -739,12 +815,19 @@ public enum SwitchboardTrace {
                 edges.append(Edge(from: cid, to: .image(matchingImage.reference), forward: "from image", reverse: "used by"))
             }
             // Dependency hint: environment variable referencing another container's name/IP
-            let envBlob = (ctr.details?.environment ?? []).joined(separator: " ").lowercased()
-            if !envBlob.isEmpty {
+            let envEntries = ctr.details?.environment ?? []
+            if !envEntries.isEmpty {
                 for other in containers where other.id != ctr.id {
                     let otherName = other.name.lowercased()
-                    if otherName.count >= 3 && (envBlob.contains("://\(otherName)") || envBlob.contains("=\(otherName):")) {
-                        edges.append(Edge(from: cid, to: .container(other.id), forward: other.running ? "uses \(other.name)" : "needs \(other.name)", reverse: "used by \(ctr.name)"))
+                    guard otherName.count >= 3 else { continue }
+                    if let matched = envEntries.first(where: {
+                        let low = $0.lowercased()
+                        return low.contains("://\(otherName)") || low.contains("=\(otherName):")
+                    }) {
+                        let key = matched.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
+                        let verb = other.running ? "uses" : "needs"
+                        let fwd = key.isEmpty ? "\(verb) \(other.name)" : "\(verb) \(other.name) (\(key))"
+                        edges.append(Edge(from: cid, to: .container(other.id), forward: fwd, reverse: "used by \(ctr.name)"))
                     }
                 }
             }
@@ -903,10 +986,8 @@ public struct SwitchboardFault: Identifiable, Equatable, Sendable {
                 code: "ENG",
                 name: "engine",
                 reason: engineStopReason?.isEmpty == false ? "stopped" : "engine stopped",
-                primaryLabel: "Start engine",
-                primaryAction: .startEngine,
-                secondaryLabel: "Details",
-                secondaryAction: .openEngineModal
+                primaryLabel: "Details",
+                primaryAction: .openEngineModal
             ))
             return faults
         }
@@ -1626,5 +1707,245 @@ public enum SwitchboardDropdownSelection {
     public static func clamp(_ current: Int?, count: Int) -> Int? {
         guard count > 0, let current else { return nil }
         return min(max(current, 0), count - 1)
+    }
+}
+
+// MARK: - Exec Availability, Exact Form Command Drafts, Token Wrapping, and Trace Bar Layout
+
+/// Determines whether inline Exec / interactive shell is available for a resource and gives an accurate message when not.
+public struct SwitchboardExecStatus: Equatable, Sendable {
+    public var available: Bool
+    public var unavailableMessage: String
+
+    public init(available: Bool, unavailableMessage: String) {
+        self.available = available
+        self.unavailableMessage = unavailableMessage
+    }
+
+    public static func evaluate(
+        target: SwitchboardResourceID,
+        engineRunning: Bool,
+        containerRunning: Bool = false,
+        nodeRunning: Bool = false,
+        machineRunning: Bool = false
+    ) -> SwitchboardExecStatus {
+        guard engineRunning else {
+            return .init(available: false, unavailableMessage: "Engine is stopped. Start Apple Container to run commands or open a shell.")
+        }
+        switch target {
+        case .container:
+            return containerRunning
+                ? .init(available: true, unavailableMessage: "")
+                : .init(available: false, unavailableMessage: "Start this container to run commands or open an interactive shell.")
+        case .clusterNode(let cluster, _):
+            return nodeRunning
+                ? .init(available: true, unavailableMessage: "")
+                : .init(available: false, unavailableMessage: "This node is stopped; inspect its logs or recreate cluster \(cluster).")
+        case .machine:
+            return machineRunning
+                ? .init(available: true, unavailableMessage: "")
+                : .init(available: false, unavailableMessage: "Start this machine to run commands or open an interactive shell.")
+        case .engine:
+            return .init(available: false, unavailableMessage: "Exec is not available for the engine. Select a running container, cluster node, or machine.")
+        case .builder:
+            return .init(available: false, unavailableMessage: "Exec is not available for the BuildKit builder.")
+        case .cluster(let name):
+            return .init(available: false, unavailableMessage: "Select a running node in \(name) to run commands or open an interactive shell.")
+        default:
+            return .init(available: false, unavailableMessage: "Exec is not available for this resource.")
+        }
+    }
+}
+
+/// Pure Run-form draft that validates fields and produces identical argv tokens for both the live command preview and execution.
+public struct SwitchboardRunDraft: Equatable, Sendable {
+    public var image: String
+    public var name: String
+    public var hostPort: String
+    public var containerPort: String
+    public var network: String
+    public var volume: String
+    public var cpus: String
+    public var memory: String
+    public var env: String
+
+    public init(
+        image: String = "",
+        name: String = "",
+        hostPort: String = "",
+        containerPort: String = "",
+        network: String = "default",
+        volume: String = "",
+        cpus: String = "2",
+        memory: String = "512m",
+        env: String = ""
+    ) {
+        self.image = image; self.name = name; self.hostPort = hostPort; self.containerPort = containerPort
+        self.network = network; self.volume = volume; self.cpus = cpus; self.memory = memory; self.env = env
+    }
+
+    private var trimmedHostPort: String { hostPort.trimmingCharacters(in: .whitespaces) }
+    private var trimmedContainerPort: String { containerPort.trimmingCharacters(in: .whitespaces) }
+    private var trimmedNetwork: String { network.trimmingCharacters(in: .whitespaces) }
+    private var trimmedVolume: String { volume.trimmingCharacters(in: .whitespaces) }
+    private var trimmedCPUs: String { cpus.trimmingCharacters(in: .whitespaces) }
+    private var trimmedMemory: String { memory.trimmingCharacters(in: .whitespaces) }
+    private var trimmedImage: String { image.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private var envEntries: [String] {
+        env.split(whereSeparator: { $0 == "," || $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
+    public func runOptions() -> RunOptions {
+        var opts = RunOptions(image: trimmedImage)
+        opts.name = trimmedName
+        opts.network = trimmedNetwork
+        if !trimmedHostPort.isEmpty && !trimmedContainerPort.isEmpty {
+            opts.ports = ["\(trimmedHostPort):\(trimmedContainerPort)"]
+        } else if !trimmedHostPort.isEmpty {
+            opts.ports = ["\(trimmedHostPort):"]
+        } else if !trimmedContainerPort.isEmpty {
+            opts.ports = [":\(trimmedContainerPort)"]
+        }
+        if !trimmedVolume.isEmpty { opts.volumes = [trimmedVolume] }
+        if let parsedCPUs = Int(trimmedCPUs), parsedCPUs > 0 { opts.cpus = parsedCPUs }
+        opts.memory = trimmedMemory
+        opts.environment = envEntries
+        return opts
+    }
+
+    public var problem: String? {
+        if !trimmedHostPort.isEmpty && trimmedContainerPort.isEmpty {
+            return "Enter the container port for host :\(trimmedHostPort)."
+        }
+        if trimmedHostPort.isEmpty && !trimmedContainerPort.isEmpty {
+            return "Enter the host port for container :\(trimmedContainerPort)."
+        }
+        if trimmedCPUs.isEmpty || (Int(trimmedCPUs) ?? 0) <= 0 {
+            return "CPUs must be a positive whole number."
+        }
+        return runOptions().problem
+    }
+
+    public func runArguments() throws -> [String] {
+        if let problem { throw HarborError.message(problem) }
+        return try runOptions().arguments()
+    }
+
+    /// Exact command tokens built strictly from the current field values (never fabricates unset values).
+    /// When the draft is valid, `previewTokens()` equals `["container"] + (try runArguments()).map(Command.quote)`.
+    public func previewTokens() -> [String] {
+        if problem == nil, let args = try? runArguments() {
+            return ["container"] + args.map(Command.quote)
+        }
+        var tokens = ["container", "run", "--detach"]
+        if !trimmedCPUs.isEmpty { tokens += ["--cpus", Command.quote(trimmedCPUs)] }
+        if !trimmedMemory.isEmpty { tokens += ["--memory", Command.quote(trimmedMemory)] }
+        if !trimmedName.isEmpty { tokens += ["--name", Command.quote(trimmedName)] }
+        if !trimmedNetwork.isEmpty { tokens += ["--network", Command.quote(trimmedNetwork)] }
+        if !trimmedHostPort.isEmpty || !trimmedContainerPort.isEmpty {
+            let h = trimmedHostPort.isEmpty ? "<host>" : trimmedHostPort
+            let c = trimmedContainerPort.isEmpty ? "<container-port>" : trimmedContainerPort
+            tokens += ["--publish", Command.quote("\(h):\(c)")]
+        }
+        for entry in envEntries { tokens += ["--env", Command.quote(entry)] }
+        if !trimmedVolume.isEmpty { tokens += ["--volume", Command.quote(trimmedVolume)] }
+        tokens.append(trimmedImage.isEmpty ? "<image>" : Command.quote(trimmedImage))
+        return tokens
+    }
+}
+
+/// Pure Build-form draft that emits atomic argv tokens for the live preview.
+public struct SwitchboardBuildDraft: Equatable, Sendable {
+    public var tag: String
+    public var context: String
+
+    public init(tag: String = "", context: String = "") {
+        self.tag = tag; self.context = context
+    }
+
+    public func buildOptions() -> BuildOptions {
+        let trimmedCtx = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        let expanded = trimmedCtx.isEmpty ? "" : (trimmedCtx as NSString).expandingTildeInPath
+        var opts = BuildOptions(context: expanded)
+        let trimmedTag = tag.trimmingCharacters(in: .whitespaces)
+        if !trimmedTag.isEmpty { opts.tags = [trimmedTag] }
+        return opts
+    }
+
+    public func previewTokens() -> [String] {
+        let opts = buildOptions()
+        if let args = try? opts.arguments() {
+            return ["container"] + args.map(Command.quote)
+        }
+        var tokens = ["container", "build", "--progress", "plain"]
+        let trimmedTag = tag.trimmingCharacters(in: .whitespaces)
+        if !trimmedTag.isEmpty { tokens += ["--tag", Command.quote(trimmedTag)] }
+        let trimmedCtx = context.trimmingCharacters(in: .whitespacesAndNewlines)
+        tokens.append(trimmedCtx.isEmpty ? "<context-dir>" : Command.quote(trimmedCtx))
+        return tokens
+    }
+}
+
+/// Splits a formatted CLI preview string into atomic tokens at unquoted spaces so flags like `--publish` never wrap mid-token.
+public enum SwitchboardCommandTokens {
+    public static func split(_ commandLine: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var inSingle = false
+        var inDouble = false
+        var escaped = false
+
+        for ch in commandLine {
+            if escaped {
+                current.append(ch)
+                escaped = false
+            } else if ch == "\\" && !inSingle {
+                current.append(ch)
+                escaped = true
+            } else if ch == "'" && !inDouble {
+                inSingle.toggle()
+                current.append(ch)
+            } else if ch == "\"" && !inSingle {
+                inDouble.toggle()
+                current.append(ch)
+            } else if ch.isWhitespace && !inSingle && !inDouble {
+                if !current.isEmpty { result.append(current); current = "" }
+            } else {
+                current.append(ch)
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+}
+
+/// Pure horizontal fit calculation for the Signal Trace bar so chips never clip mid-word at `1280×800`.
+public enum SwitchboardTraceBarLayout {
+    /// Returns how many leading link chips fit completely inside `availableWidth`.
+    /// When not all chips fit, reserves `moreChipWidth` so `+N more` and `Clear trace` remain completely visible.
+    public static func visibleCount(
+        itemWidths: [Double],
+        availableWidth: Double,
+        moreChipWidth: Double = 66,
+        spacing: Double = 5
+    ) -> Int {
+        guard !itemWidths.isEmpty, availableWidth > 0 else { return 0 }
+        let totalAll = itemWidths.reduce(0, +) + spacing * Double(max(0, itemWidths.count - 1))
+        if totalAll <= availableWidth { return itemWidths.count }
+        let budget = availableWidth - moreChipWidth - spacing
+        guard budget > 0 else { return 0 }
+        var used: Double = 0
+        var count = 0
+        for width in itemWidths {
+            let step = count == 0 ? width : spacing + width
+            if used + step > budget { break }
+            used += step
+            count += 1
+        }
+        return count
     }
 }
