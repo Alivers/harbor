@@ -380,14 +380,14 @@ private struct NetworkRailSection: View {
             .frame(minHeight: 24)
             .background(netTraced ? Color.sbAccentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .contextMenu {
-                Button("Trace Network") { store.traceNetwork(network.name) }
-                Button("Inspect Network") { store.focus(netID, subTab: .inspect, forceTrace: true) }
-                Button("Run Container on \(network.name)") { store.openCreate(mode: .run, network: network.name) }
+                Button("Trace network") { store.traceNetwork(network.name) }
+                Button("Inspect network") { store.focus(netID, subTab: .inspect, forceTrace: true) }
+                Button("Run container on \(network.name)") { store.openCreate(mode: .run, network: network.name) }
                 Divider()
-                Button("Create Network…") { store.present(.createNetwork) }
+                Button("Create network…") { store.present(.createNetwork) }
                 if !network.isBuiltin {
                     let netBusy = store.isBusy("network " + network.name)
-                    Button("Delete Network…", role: .destructive) {
+                    Button("Delete network…", role: .destructive) {
                         store.confirm(title: "Delete network \(network.name)?", message: "Containers attached to this network must disconnect first.", confirmTitle: "Delete", destructive: true) {
                             store.deleteNetwork(network.name)
                         }
@@ -409,8 +409,6 @@ private struct NetworkRailSection: View {
                                 Rectangle()
                                     .fill(Color.sbHairline)
                                     .frame(height: 1)
-                                    .padding(.leading, 9)
-                                    .padding(.trailing, 4)
                             }
                             ContainerRowCard(container: ctr, networkName: network.name)
                         }
@@ -548,22 +546,28 @@ private struct ContainerRowCard: View {
             }
             .frame(minHeight: 22)
 
-            // Line 2: Quiet borderless secondary-grey metadata separated by a middle dot (plus trace relation if tracing).
+            // Line 2: Quiet borderless secondary-grey metadata (priority) with trace relation on the right when tracing.
             if vis.relation != nil || !metaItems.isEmpty {
                 HStack(spacing: 5) {
+                    if !metaItems.isEmpty {
+                        HStack(spacing: 5) {
+                            ForEach(Array(metaItems.enumerated()), id: \.element.id) { idx, item in
+                                if idx > 0 {
+                                    Text("·")
+                                        .font(SBFont.monoSmall)
+                                        .foregroundStyle(Color.sbInk2)
+                                        .accessibilityHidden(true)
+                                }
+                                SBInlineMetaLink(text: item.label, truncation: item.truncation, action: item.action)
+                            }
+                        }
+                        .layoutPriority(2)
+                    }
+                    Spacer(minLength: 6)
                     if let rel = vis.relation {
                         SBRelationTag(text: rel)
+                            .layoutPriority(0)
                     }
-                    ForEach(Array(metaItems.enumerated()), id: \.element.id) { idx, item in
-                        if idx > 0 {
-                            Text("·")
-                                .font(SBFont.monoSmall)
-                                .foregroundStyle(Color.sbInk2)
-                                .accessibilityHidden(true)
-                        }
-                        SBInlineMetaLink(text: item.label, truncation: item.truncation, action: item.action)
-                    }
-                    Spacer(minLength: 0)
                 }
                 .frame(minHeight: 16)
                 .padding(.leading, 14.5)
@@ -576,7 +580,7 @@ private struct ContainerRowCard: View {
             if container.running {
                 Button("Stop") { store.stop(container) }.disabled(busy)
                 Button("Restart") { store.restart(container) }.disabled(busy)
-                Button("Open Shell in Terminal") { store.openShell(container) }
+                Button("Open shell in Terminal") { store.openShell(container) }
             } else {
                 Button("Start") { store.start(container) }.disabled(busy)
             }
@@ -590,9 +594,9 @@ private struct ContainerRowCard: View {
                 Button("Open \(url.host() ?? "localhost"):\(String(url.port ?? 0))") { store.openPort(url, for: id) }
             }
             Divider()
-            Button("Commit to Image…") { store.present(.commit(container)) }.disabled(busy)
-            Button("Export Filesystem…") { store.export(container) }.disabled(busy)
-            Button("Copy Context JSON") { store.copyAgentContext(for: container.id) }
+            Button("Commit to image…") { store.present(.commit(container)) }.disabled(busy)
+            Button("Export filesystem…") { store.export(container) }.disabled(busy)
+            Button("Copy context JSON") { store.copyAgentContext(for: container.id) }
             Button("Copy ID") { store.copy(container.id) }
             Divider()
             Button("Delete…", role: .destructive) {
@@ -780,7 +784,6 @@ private struct Column02ClustersMachines: View {
                                         Rectangle()
                                             .fill(Color.sbHairline)
                                             .frame(height: 1)
-                                            .padding(.horizontal, 8)
                                     }
                                     MachineRowCard(machine: vm)
                                 }
@@ -877,10 +880,10 @@ private struct ClusterCardView: View {
             .opacity(vis.opacity)
             .onHover { hovering = $0 }
             .contextMenu {
-                Button("Write Kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }.disabled(busy)
-                Button("Inspect Cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
+                Button("Write kubeconfig") { store.writeKubeconfig(cluster: cluster.name) }.disabled(busy)
+                Button("Inspect cluster JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
                 Divider()
-                Button("Delete Cluster…", role: .destructive) {
+                Button("Delete cluster…", role: .destructive) {
                     store.confirm(title: "Delete cluster \(cluster.name)?", message: "Deletes the cluster and all its node containers.", confirmTitle: "Delete", destructive: true) {
                         store.deleteCluster(cluster.name)
                     }
@@ -894,8 +897,6 @@ private struct ClusterCardView: View {
                         Rectangle()
                             .fill(Color.sbHairline)
                             .frame(height: 1)
-                            .padding(.leading, 9)
-                            .padding(.trailing, 4)
                     }
                     ClusterNodeRow(clusterName: cluster.name, node: node)
                 }
@@ -992,7 +993,7 @@ private struct ClusterNodeRow: View {
                 Button("Shell in Terminal") { store.openNodeShell(node.name) }
             }
             Divider()
-            Button("Copy Name") { store.copy(node.name) }
+            Button("Copy name") { store.copy(node.name) }
         }
     }
 }
@@ -1064,14 +1065,14 @@ private struct MachineRowCard: View {
         .opacity(vis.opacity)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Run / Open Shell in Terminal") { store.openMachineInTerminal(machine.name) }
+            Button("Run or open shell in Terminal") { store.openMachineInTerminal(machine.name) }
             Button("Logs") { store.focus(id, subTab: .logsExec, forceTrace: true) }
             Button("Inspect") { store.focus(id, subTab: .inspect, forceTrace: true) }
             if machine.running {
                 Button("Stop") { store.stopMachine(machine.name) }.disabled(busy)
             }
             if let op = NativeOperation.named("machine set-default") {
-                Button("Set Default") { store.present(.operation(NativeRequest(op, arguments: op.example(naming: machine.name)))) }
+                Button("Set default") { store.present(.operation(NativeRequest(op, arguments: op.example(naming: machine.name)))) }
             }
             Divider()
             Button("Delete…", role: .destructive) {
@@ -1165,7 +1166,6 @@ private struct Column03VolumesImages: View {
                                             Rectangle()
                                                 .fill(Color.sbHairline)
                                                 .frame(height: 1)
-                                                .padding(.horizontal, 8)
                                         }
                                         VolumePillRow(summary: summary)
                                             .padding(.top, idx > 0 && prevMounted && !summary.isMounted ? 3 : 0)
@@ -1248,7 +1248,6 @@ private struct Column03VolumesImages: View {
                                             Rectangle()
                                                 .fill(Color.sbHairline)
                                                 .frame(height: 1)
-                                                .padding(.horizontal, 8)
                                         }
                                         ImageCompactCard(entry: entry)
                                     }
@@ -1324,8 +1323,13 @@ private struct VolumePillRow: View {
             .focused($rowFocused)
 
             if !summary.isMounted {
-                Button(busy ? "…" : "Prune") {
-                    store.confirm(title: "Delete unattached volume \(vol.name)?", message: "Data inside this volume will be permanently deleted.", confirmTitle: "Delete", destructive: true) {
+                Button(busy ? "…" : "Delete") {
+                    store.confirm(
+                        title: "Delete unattached volume \(vol.name)?",
+                        message: "Data inside this volume will be permanently deleted.\n\nExact command:\ncontainer volume delete \(Command.quote(vol.name))",
+                        confirmTitle: "Delete",
+                        destructive: true
+                    ) {
                         store.deleteVolume(vol.name)
                     }
                 }
@@ -1348,11 +1352,16 @@ private struct VolumePillRow: View {
             Button("Overview") { store.focus(id, subTab: .overview, forceTrace: true) }
             Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
             if let first = summary.mounts.first {
-                Button("Open Container \(first.containerName)") { store.focus(.container(first.containerID), forceTrace: true) }
+                Button("Open container \(first.containerName)") { store.focus(.container(first.containerID), forceTrace: true) }
             }
             Divider()
-            Button("Delete Volume…", role: .destructive) {
-                store.confirm(title: "Delete volume \(vol.name)?", message: "Mounted volumes cannot be deleted while in use.", confirmTitle: "Delete", destructive: true) {
+            Button("Delete volume…", role: .destructive) {
+                store.confirm(
+                    title: "Delete volume \(vol.name)?",
+                    message: "Mounted volumes cannot be deleted while in use.\n\nExact command:\ncontainer volume delete \(Command.quote(vol.name))",
+                    confirmTitle: "Delete",
+                    destructive: true
+                ) {
                     store.deleteVolume(vol.name)
                 }
             }.disabled(busy)
@@ -1411,8 +1420,8 @@ private struct ImageCompactCard: View {
         .onHover { hovering = $0 }
         .help("\(img.reference) — \(entry.usageDetail)")
         .contextMenu {
-            Button("Run Container") { store.openCreate(mode: .run, image: img.reference) }
-            Button("Run Container (Advanced)…") { store.present(.run(RunOptions(image: img.reference))) }
+            Button("Run container") { store.openCreate(mode: .run, image: img.reference) }
+            Button("Run container (advanced)…") { store.present(.run(RunOptions(image: img.reference))) }
             Divider()
             Button("Tag…") { store.present(.tag(img)) }
             Button("Push…") {
@@ -1420,9 +1429,9 @@ private struct ImageCompactCard: View {
                     store.push(img)
                 }
             }.disabled(busy)
-            Button("Save Archive…") { store.save([img]) }
+            Button("Save archive…") { store.save([img]) }
             Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
-            Button("Copy Reference") { store.copy(img.reference) }
+            Button("Copy reference") { store.copy(img.reference) }
             Divider()
             Button("Delete…", role: .destructive) {
                 store.confirm(title: "Delete \(img.reference)?", message: "Containers using this image keep it from being deleted.", confirmTitle: "Delete", destructive: true) {
@@ -1548,11 +1557,11 @@ private struct UnusedImageItemRow: View {
         .onHover { hovering = $0 }
         .help(image.reference)
         .contextMenu {
-            Button("Run Container") { store.openCreate(mode: .run, image: image.reference) }
+            Button("Run container") { store.openCreate(mode: .run, image: image.reference) }
             Button("Tag…") { store.present(.tag(image)) }
-            Button("Save Archive…") { store.save([image]) }
+            Button("Save archive…") { store.save([image]) }
             Button("Inspect JSON") { store.focus(id, subTab: .inspect, forceTrace: true) }
-            Button("Copy Reference") { store.copy(image.reference) }
+            Button("Copy reference") { store.copy(image.reference) }
             Divider()
             Button("Delete…", role: .destructive) {
                 store.confirm(title: "Delete \(image.reference)?", message: "Removes this image from the local store.", confirmTitle: "Delete", destructive: true) {
@@ -1567,6 +1576,7 @@ private struct UnusedImageItemRow: View {
 
 struct SeamTraceBar: View {
     @Environment(Store.self) private var store
+    @ViewState<Bool> private var showAllLinks = false
 
     var body: some View {
         if let trace = store.activeTrace {
@@ -1579,57 +1589,150 @@ struct SeamTraceBar: View {
                 Text(trace.originName)
                     .font(SBFont.rowName)
                     .foregroundStyle(Color.sbInk)
+                    .lineLimit(1)
                     .fixedSize()
 
-                ScrollView(.horizontal) {
-                    HStack(spacing: 5) {
-                        if trace.links.isEmpty {
-                            Text("No linked neighbors on Switchboard")
-                                .font(SBFont.secondary)
-                                .foregroundStyle(Color.sbInk2)
-                        } else {
-                            ForEach(trace.links) { link in
-                                let relPrefix = traceRelationPrefix(relation: link.relation, name: link.name)
+                if trace.links.isEmpty {
+                    Text("No linked neighbors on Switchboard")
+                        .font(SBFont.secondary)
+                        .foregroundStyle(Color.sbInk2)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                } else {
+                    GeometryReader { proxy in
+                        let widths = trace.links.map { Double(chipWidth(for: $0)) }
+                        let moreW = Double(moreChipWidth(maxCount: trace.links.count))
+                        let visibleCount = SwitchboardTraceBarLayout.visibleCount(
+                            itemWidths: widths,
+                            availableWidth: Double(proxy.size.width),
+                            moreChipWidth: moreW,
+                            spacing: 5
+                        )
+                        let visibleLinks = Array(trace.links.prefix(visibleCount))
+                        let hiddenCount = max(0, trace.links.count - visibleCount)
+
+                        HStack(spacing: 5) {
+                            ForEach(visibleLinks) { link in
+                                traceLinkChip(link)
+                            }
+                            if hiddenCount > 0 {
                                 SBMicroChip(kind: .plain) {
-                                    store.focus(link.id, forceTrace: true)
+                                    showAllLinks.toggle()
                                 } label: {
-                                    HStack(spacing: 4) {
-                                        if !relPrefix.isEmpty {
-                                            Text(relPrefix).foregroundStyle(Color.sbAccent)
-                                        }
-                                        Text(link.name).foregroundStyle(Color.sbInk)
-                                    }
+                                    Text("+\(hiddenCount) more")
+                                        .font(SBFont.monoSmallMedium)
+                                        .foregroundStyle(Color.sbAccent)
+                                }
+                                .fixedSize()
+                                .popover(isPresented: $showAllLinks, arrowEdge: .top) {
+                                    allLinksPopover(trace: trace)
                                 }
                             }
+                            Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     }
+                    .frame(height: 22)
+                    .frame(maxWidth: .infinity)
                 }
-                .scrollIndicators(.never)
 
-                Spacer(minLength: 4)
-
-                Button("Clear trace") { store.clearTrace() }
-                    .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
-                    .fixedSize()
+                Button("Clear trace") {
+                    showAllLinks = false
+                    store.clearTrace()
+                }
+                .buttonStyle(SBButtonStyle(tone: .normal, compact: true))
+                .fixedSize()
             }
             .padding(.horizontal, 12)
             .frame(height: 29)
             .background(Color.sbWell)
             .overlay(alignment: .top) { Rectangle().fill(Color.sbDivider).frame(height: 1) }
             .overlay(alignment: .bottom) { Rectangle().fill(Color.sbHairline).frame(height: 1) }
+            .onChange(of: trace.origin) { _, _ in showAllLinks = false }
             .accessibilityIdentifier("switchboard.seamBar")
         }
     }
 
-    private func traceRelationPrefix(relation: String, name: String) -> String {
-        let trimmed = relation.trimmingCharacters(in: .whitespaces)
-        let suffix = " " + name
-        if trimmed.lowercased().hasSuffix(suffix.lowercased()) {
-            return String(trimmed.dropLast(suffix.count))
+    private func traceLinkChip(_ link: SwitchboardTrace.Link) -> some View {
+        let parts = link.readableParts
+        return SBMicroChip(kind: .plain) {
+            store.focus(link.id, forceTrace: true)
+        } label: {
+            HStack(spacing: 4) {
+                if !parts.prefix.isEmpty {
+                    Text(parts.prefix).foregroundStyle(Color.sbAccent)
+                }
+                Text(parts.target).foregroundStyle(Color.sbInk)
+                if !parts.suffix.isEmpty {
+                    Text(parts.suffix).foregroundStyle(Color.sbInk2)
+                }
+            }
         }
-        if trimmed.caseInsensitiveCompare(name) == .orderedSame {
-            return ""
+        .fixedSize()
+    }
+
+    private func allLinksPopover(trace: SwitchboardTrace.Result) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                SBSectionHeader("Linked to \(trace.originName)")
+                Spacer(minLength: 8)
+                Text("\(trace.links.count)")
+                    .font(SBFont.monoSmall)
+                    .foregroundStyle(Color.sbInk2)
+            }
+            Rectangle().fill(Color.sbHairline).frame(height: 1)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(trace.links) { link in
+                    let parts = link.readableParts
+                    Button {
+                        showAllLinks = false
+                        store.focus(link.id, forceTrace: true)
+                    } label: {
+                        HStack(spacing: 6) {
+                            SBTag(text: link.id.code)
+                            if !parts.prefix.isEmpty {
+                                Text(parts.prefix)
+                                    .font(SBFont.monoSmall)
+                                    .foregroundStyle(Color.sbAccent)
+                            }
+                            Text(parts.target)
+                                .font(SBFont.bodyMedium)
+                                .foregroundStyle(Color.sbInk)
+                                .lineLimit(1)
+                            if !parts.suffix.isEmpty {
+                                Text(parts.suffix)
+                                    .font(SBFont.monoSmall)
+                                    .foregroundStyle(Color.sbInk2)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        return trimmed
+        .padding(10)
+        .frame(minWidth: 260, maxWidth: 360)
+        .background(Color.sbSurface)
+    }
+
+    private func chipWidth(for link: SwitchboardTrace.Link) -> CGFloat {
+        let parts = link.readableParts
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        let pieces = [parts.prefix, parts.target, parts.suffix].filter { !$0.isEmpty }
+        let textW = pieces.reduce(CGFloat(0)) { $0 + ceil(($1 as NSString).size(withAttributes: attrs).width) }
+        let gaps = CGFloat(max(0, pieces.count - 1)) * 4
+        return textW + gaps + 14
+    }
+
+    private func moreChipWidth(maxCount: Int) -> CGFloat {
+        let label = "+\(maxCount) more"
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
+        let textW = ceil((label as NSString).size(withAttributes: [.font: font]).width)
+        return textW + 16
     }
 }

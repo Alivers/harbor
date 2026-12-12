@@ -514,10 +514,11 @@ struct SBRelationTag: View {
         Text("↳ " + text)
             .font(SBFont.monoSmallMedium)
             .foregroundStyle(Color.sbAccent)
+            .lineLimit(1)
+            .truncationMode(.tail)
             .padding(.horizontal, 5)
             .frame(height: 17)
             .background(Color.sbAccentSoft, in: RoundedRectangle(cornerRadius: 3, style: .continuous))
-            .fixedSize()
     }
 }
 
